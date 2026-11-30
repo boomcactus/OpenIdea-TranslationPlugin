@@ -9,6 +9,7 @@ Multi-engine translation plugin for OpenIDEA, compatible with IntelliJ Translati
 - **Multiple Engines**: Google Translate, Microsoft Translator, DeepL, Youdao, Baidu, and OpenAI / compatible LLMs (DeepSeek, Claude, Gemini, Ollama, etc.).
 - **Wordbook, History & TTS**: Wordbook & history tool window with search, Markdown export, and TTS pronunciation."""
 authors = ["boomcactus"]
+homepage = "https://github.com/boomcactus/OpenIdea-TranslationPlugin"
 license = "Apache-2.0"
 change-notes = "0.1.7 — Simplified Overview description to focus on supported features."
 categories = ["tools", "ai"]
