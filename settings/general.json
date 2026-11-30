@@ -1,0 +1,57 @@
+{
+  "properties": {
+    "sourceLang": {
+      "type": "string",
+      "title": "Source Language",
+      "group": "Language",
+      "enum": ["auto", "en", "zh-CN", "zh-TW", "ja", "ko", "fr", "de", "es", "ru", "pt", "it"],
+      "default": "auto"
+    },
+    "targetLang": {
+      "type": "string",
+      "title": "Target Language",
+      "group": "Language",
+      "enum": ["zh-CN", "zh-TW", "en", "ja", "ko", "fr", "de", "es", "ru", "pt", "it"],
+      "default": "zh-CN"
+    },
+    "autoSwapChineseEnglish": {
+      "type": "boolean",
+      "title": "Auto-translate Chinese to English when target is Chinese",
+      "group": "Language",
+      "default": true
+    },
+    "keepFormat": {
+      "type": "boolean",
+      "title": "Split camelCase / snake_case identifiers before translating",
+      "group": "Word Selection & Replacement",
+      "default": true
+    },
+    "wordSelectionMode": {
+      "type": "string",
+      "title": "Default Word Selection Mode",
+      "group": "Word Selection & Replacement",
+      "enum": ["inclusive", "exclusive"],
+      "default": "inclusive"
+    },
+    "replaceCaseStyle": {
+      "type": "string",
+      "title": "Replace-with-Translation Naming Style",
+      "group": "Word Selection & Replacement",
+      "enum": ["ask", "raw", "camelCase", "PascalCase", "snake_case", "SCREAMING_SNAKE_CASE", "kebab-case"],
+      "default": "ask"
+    },
+    "maxHistorySize": {
+      "type": "integer",
+      "title": "Max History Entries",
+      "group": "Storage",
+      "default": 100
+    },
+    "displayMode": {
+      "type": "string",
+      "title": "Translation Display Mode",
+      "group": "Display",
+      "enum": ["overlay", "inline", "dialog"],
+      "default": "overlay"
+    }
+  }
+}

@@ -1,0 +1,237 @@
+id = "boomcactus.translation"
+name = "Translation"
+version = "0.1.7"
+description = """
+Multi-engine translation plugin for OpenIDEA, compatible with IntelliJ TranslationPlugin workflows and shortcuts.
+
+- **Shortcut Translation**: Translate selected text, words under the caret (auto-splitting `camelCase` / `snake_case`), or comment/doc blocks.
+- **Translate & Replace**: Translate and replace selections directly in `camelCase`, `PascalCase`, `snake_case`, `SCREAMING_SNAKE_CASE`, or `kebab-case`.
+- **Multiple Engines**: Google Translate, Microsoft Translator, DeepL, Youdao, Baidu, and OpenAI / compatible LLMs (DeepSeek, Claude, Gemini, Ollama, etc.).
+- **Wordbook, History & TTS**: Wordbook & history tool window with search, Markdown export, and TTS pronunciation."""
+authors = ["boomcactus"]
+license = "Apache-2.0"
+change-notes = "0.1.7 — Simplified Overview description to focus on supported features."
+categories = ["tools", "ai"]
+icon = "icon.svg"
+icon-dark = "icon_dark.svg"
+engines.openidea = "^1.18"
+wasm = "dist/plugin.wasm"
+activation = ["on-command:*", "on-view:wordbook-view"]
+
+[capabilities]
+required = ["editor.read", "editor.write", "project.read", "storage"]
+optional = [
+  "net:translate.googleapis.com",
+  "net:api-free.deepl.com",
+  "net:api.deepl.com",
+  "net:api.cognitive.microsofttranslator.com",
+  "net:edge.microsoft.com",
+  "net:openapi.youdao.com",
+  "net:fanyi-api.baidu.com",
+  "net:api.openai.com",
+  "net:ask",
+  "secrets",
+  "clipboard",
+]
+
+[[contributes.commands]]
+id = "translate"
+title = "Translate"
+category = "Translation"
+icon = "icon.svg"
+
+[[contributes.commands]]
+id = "show-dialog"
+title = "Show Translation Dialog"
+category = "Translation"
+icon = "icon.svg"
+
+[[contributes.commands]]
+id = "replace-with-translation"
+title = "Translate and Replace"
+category = "Translation"
+when = "editorFocus"
+
+[[contributes.commands]]
+id = "switch-engine"
+title = "Switch Translation Engine"
+category = "Translation"
+
+[[contributes.commands]]
+id = "translate-doc"
+title = "Translate Documentation / Comment"
+category = "Translation"
+when = "editorFocus"
+
+[[contributes.commands]]
+id = "inclusive-translate"
+title = "Translate (Inclusive Selection)"
+category = "Translation"
+when = "editorFocus"
+
+[[contributes.commands]]
+id = "exclusive-translate"
+title = "Translate (Exclusive Selection)"
+category = "Translation"
+when = "editorFocus"
+
+[[contributes.commands]]
+id = "open-wordbook"
+title = "Open Wordbook & History"
+category = "Translation"
+
+[[contributes.commands]]
+id = "open-settings"
+title = "Configure Translation Engines"
+category = "Translation"
+
+[[contributes.commands]]
+id = "close-overlay"
+title = "Clear Translation / Close Overlay"
+category = "Translation"
+when = "plugin.boomcactus.translation.translationActive"
+
+# Default shortcuts matching YiiGuxing/TranslationPlugin
+[[contributes.keymaps]]
+command = "translate"
+key = "Ctrl+Shift+Y"
+mac = "Ctrl+Meta+U"
+
+[[contributes.keymaps]]
+command = "replace-with-translation"
+key = "Ctrl+Shift+X"
+mac = "Ctrl+Meta+O"
+
+[[contributes.keymaps]]
+command = "switch-engine"
+key = "Ctrl+Shift+S"
+mac = "Ctrl+Meta+Y"
+
+[[contributes.keymaps]]
+command = "translate-doc"
+key = "Ctrl+Shift+Q"
+mac = "Ctrl+Q"
+
+[[contributes.keymaps]]
+command = "close-overlay"
+key = "Escape"
+when = "plugin.boomcactus.translation.translationActive"
+
+# Menus
+[[contributes.menus]]
+menu = "editor.context"
+command = "translate"
+submenu = "Translation"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "replace-with-translation"
+submenu = "Translation"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "translate-doc"
+submenu = "Translation"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "inclusive-translate"
+submenu = "Translation"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "exclusive-translate"
+submenu = "Translation"
+
+[[contributes.menus]]
+menu = "tools"
+command = "show-dialog"
+
+[[contributes.menus]]
+menu = "tools"
+command = "open-wordbook"
+
+[[contributes.menus]]
+menu = "tools"
+command = "switch-engine"
+
+[[contributes.menus]]
+menu = "tools"
+command = "open-settings"
+
+[[contributes.menus]]
+menu = "mainToolbar"
+command = "show-dialog"
+
+# Status bar widget
+[[contributes.statusBar]]
+id = "engine"
+text = "Translate"
+tooltip = "Click to switch translation engine"
+command = "switch-engine"
+align = "right"
+priority = 100
+
+# Modal Translation Dialog
+[[contributes.dialogs]]
+id = "translation-dialog"
+title = "Translation"
+web = "web/dialog.html"
+width = 680
+height = 500
+
+# Interactive Dropdown Engine Configuration Dialog
+[[contributes.dialogs]]
+id = "engine-settings-dialog"
+title = "Engine Configuration"
+web = "web/settings.html"
+width = 540
+height = 460
+
+# Quick Translation Overlay (Centered compact bubble)
+[[contributes.overlays]]
+id = "quick-translation"
+web = "web/overlay.html"
+width = 460
+height = 280
+anchor = "center"
+when = "plugin.boomcactus.translation.overlayOpen"
+interactive = true
+
+# Wordbook & History Tool Window
+[[contributes.views]]
+id = "wordbook-view"
+title = "Wordbook"
+icon = "icon.svg"
+location = "right"
+web = "web/wordbook.html"
+
+# Multi-page Settings
+[contributes.settings]
+title = "Translation"
+
+[[contributes.settings.pages]]
+id = "general"
+title = "General"
+schema = "settings/general.json"
+
+[[contributes.settings.pages]]
+id = "engines"
+title = "Engines"
+schema = "settings/engines.json"
+
+# Secrets stored in OS keychain
+[[contributes.secrets]]
+name = "deepl-api-key"
+label = "DeepL API Key"
+description = "Used for DeepL Free/Pro translation."
+
+[[contributes.secrets]]
+name = "microsoft-api-key"
+label = "Microsoft Translator Key"
+description = "Azure Cognitive Services Translator subscription key (leave empty to use free Edge mode)."
+
+[[contributes.secrets]]
+name = "openai-api-key"
+label = "OpenAI / LLM API Key"
+description = "API Key for OpenAI or compatible LLM providers (DeepSeek, Claude, Gemini, etc.)."

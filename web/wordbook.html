@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Wordbook & History</title>
+<style>
+  :root {
+    --bg: #1e1f22;
+    --bg-elev: #2b2d30;
+    --border: #393b40;
+    --fg: #dfe1e5;
+    --fg-muted: #868a91;
+    --accent: #3574f0;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 13px;
+  }
+  .app { display: flex; flex-direction: column; height: 100%; padding: 8px; gap: 8px; }
+  .tabs { display: flex; gap: 4px; align-items: center; }
+  .tab {
+    background: transparent; color: var(--fg-muted); border: 1px solid transparent;
+    border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 12px;
+  }
+  .tab.active { background: var(--bg-elev); color: var(--fg); border-color: var(--border); font-weight: 500; }
+  .spacer { flex: 1; }
+  .search {
+    width: 100%; background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 8px; font-size: 12px;
+  }
+  .list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  .item {
+    background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px;
+    padding: 8px; display: flex; flex-direction: column; gap: 4px;
+  }
+  .item-top { display: flex; align-items: center; gap: 6px; }
+  .src { font-weight: 600; word-break: break-word; }
+  .dst { color: var(--fg-muted); word-break: break-word; font-size: 12px; }
+  .meta { font-size: 11px; color: var(--fg-muted); display: flex; gap: 8px; align-items: center; }
+  button.mini {
+    background: transparent; border: none; color: var(--fg-muted); cursor: pointer;
+    padding: 2px 4px; font-size: 11px; border-radius: 4px;
+  }
+  button.mini:hover { background: rgba(255,255,255,0.08); color: var(--fg); }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="tabs">
+    <button id="tabWordbook" class="tab active">Wordbook</button>
+    <button id="tabHistory" class="tab">History</button>
+    <span class="spacer"></span>
+    <button id="exportBtn" class="mini" title="Copy Markdown export">Export</button>
+    <button id="clearBtn" class="mini" style="display:none;" title="Clear History">Clear</button>
+  </div>
+  <input id="search" class="search" type="text" placeholder="Filter words..." />
+  <div id="list" class="list"></div>
+</div>
+
+<script>
+const api = window.openidea;
+const el = (id) => document.getElementById(id);
+let activeTab = 'wordbook';
+let wordbook = [];
+let history = [];
+
+function applyTheme(theme) {
+  if (!theme) return;
+  const r = document.documentElement.style;
+  if (theme.background) r.setProperty('--bg', theme.background);
+  if (theme.surface || theme.panelBackground) r.setProperty('--bg-elev', theme.surface || theme.panelBackground);
+  if (theme.foreground) r.setProperty('--fg', theme.foreground);
+  if (theme.border) r.setProperty('--border', theme.border);
+}
+
+function render() {
+  const q = el('search').value.trim().toLowerCase();
+  const items = (activeTab === 'wordbook' ? wordbook : history).filter((e) =>
+    !q || e.sourceText.toLowerCase().includes(q) || e.translatedText.toLowerCase().includes(q)
+  );
+  el('clearBtn').style.display = activeTab === 'history' ? 'inline-block' : 'none';
+  const container = el('list');
+  container.innerHTML = '';
+
+  if (!items.length) {
+    container.innerHTML = `<div style="color:var(--fg-muted);text-align:center;margin-top:24px;">No entries</div>`;
+    return;
+  }
+
+  items.forEach((entry) => {
+    const card = document.createElement('div');
+    card.className = 'item';
+    card.innerHTML = `
+      <div class="item-top">
+        <span class="src"></span>
+        <span class="spacer"></span>
+        <button class="mini speak" title="Speak">🔊</button>
+        <button class="mini copy" title="Copy">Copy</button>
+        ${activeTab === 'wordbook' ? '<button class="mini del" title="Remove">✕</button>' : ''}
+      </div>
+      <div class="dst"></div>
+      <div class="meta"><span>${entry.engine}</span><span>${entry.sourceLang} → ${entry.targetLang}</span></div>
+    `;
+    card.querySelector('.src').textContent = entry.sourceText;
+    card.querySelector('.dst').textContent = entry.translatedText;
+    card.querySelector('.speak').onclick = () => {
+      if (!window.speechSynthesis) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(entry.sourceText);
+      window.speechSynthesis.speak(u);
+    };
+    card.querySelector('.copy').onclick = () => {
+      api.postMessage(JSON.stringify({ op: 'copy', text: entry.translatedText }));
+    };
+    const del = card.querySelector('.del');
+    if (del) {
+      del.onclick = () => api.postMessage(JSON.stringify({ op: 'removeWordbook', id: entry.id }));
+    }
+    container.appendChild(card);
+  });
+}
+
+el('tabWordbook').onclick = () => {
+  activeTab = 'wordbook';
+  el('tabWordbook').classList.add('active');
+  el('tabHistory').classList.remove('active');
+  render();
+};
+el('tabHistory').onclick = () => {
+  activeTab = 'history';
+  el('tabHistory').classList.add('active');
+  el('tabWordbook').classList.remove('active');
+  render();
+};
+el('search').oninput = render;
+el('clearBtn').onclick = () => api.postMessage(JSON.stringify({ op: 'clearHistory' }));
+el('exportBtn').onclick = () => {
+  const items = activeTab === 'wordbook' ? wordbook : history;
+  const md = items.map((e) => `- **${e.sourceText}** → ${e.translatedText} *(${e.engine})*`).join('\n');
+  api.postMessage(JSON.stringify({ op: 'copy', text: md }));
+};
+
+if (api) {
+  if (api.theme) applyTheme(api.theme);
+  api.onThemeChange?.(applyTheme);
+  api.onMessage((raw) => {
+    const msg = JSON.parse(raw);
+    if (msg.op === 'state') {
+      wordbook = msg.wordbook || [];
+      history = msg.history || [];
+      render();
+    }
+  });
+  api.postMessage(JSON.stringify({ op: 'ready' }));
+}
+</script>
+</body>
+</html>

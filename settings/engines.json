@@ -1,0 +1,65 @@
+{
+  "properties": {
+    "engine": {
+      "type": "string",
+      "title": "Active Translation Engine",
+      "group": "Engine",
+      "enum": ["google", "microsoft", "deepl", "youdao", "baidu", "openai"],
+      "default": "google"
+    },
+    "deeplUsePro": {
+      "type": "boolean",
+      "title": "Use DeepL Pro API (api.deepl.com)",
+      "group": "DeepL",
+      "default": false
+    },
+    "microsoftRegion": {
+      "type": "string",
+      "title": "Microsoft Translator Region (optional)",
+      "group": "Microsoft",
+      "default": "global"
+    },
+    "youdaoAppId": {
+      "type": "string",
+      "title": "Youdao App ID",
+      "group": "Youdao",
+      "default": ""
+    },
+    "youdaoAppSecret": {
+      "type": "string",
+      "title": "Youdao App Secret (required for request signing)",
+      "group": "Youdao",
+      "default": ""
+    },
+    "baiduAppId": {
+      "type": "string",
+      "title": "Baidu App ID",
+      "group": "Baidu",
+      "default": ""
+    },
+    "baiduAppSecret": {
+      "type": "string",
+      "title": "Baidu App Secret (required for request signing)",
+      "group": "Baidu",
+      "default": ""
+    },
+    "openaiBaseUrl": {
+      "type": "string",
+      "title": "OpenAI / LLM Base URL",
+      "group": "OpenAI / LLM",
+      "default": "https://api.openai.com/v1"
+    },
+    "openaiModel": {
+      "type": "string",
+      "title": "Model Name",
+      "group": "OpenAI / LLM",
+      "default": "gpt-4o-mini"
+    },
+    "openaiSystemPrompt": {
+      "type": "string",
+      "title": "Custom System Prompt (optional)",
+      "group": "OpenAI / LLM",
+      "default": ""
+    }
+  }
+}

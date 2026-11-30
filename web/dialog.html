@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Translation</title>
+<style>
+  :root {
+    --bg: #1e1f22;
+    --bg-elev: #2b2d30;
+    --border: #393b40;
+    --fg: #dfe1e5;
+    --fg-muted: #868a91;
+    --accent: #3574f0;
+    --accent-hover: #4682fa;
+    --star: #f2c94c;
+    --danger: #e06c75;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 13px;
+  }
+  .app { display: flex; flex-direction: column; height: 100%; padding: 12px; gap: 10px; }
+  .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  select, button {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 8px; font-size: 12px; cursor: pointer;
+  }
+  select:focus, textarea:focus, button:focus { outline: 1px solid var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 500; }
+  button.primary:hover { background: var(--accent-hover); }
+  button.icon-btn { padding: 5px 8px; display: inline-flex; align-items: center; gap: 4px; }
+  button.icon-btn.active { color: var(--star); border-color: var(--star); }
+  .spacer { flex: 1; }
+  .panes { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+  .pane {
+    display: flex; flex-direction: column; flex: 1; min-height: 0;
+    background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px; padding: 8px;
+  }
+  .pane-header { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; color: var(--fg-muted); font-size: 11px; }
+  textarea {
+    flex: 1; width: 100%; resize: none; background: transparent; border: none;
+    color: var(--fg); font-family: inherit; font-size: 13px; line-height: 1.5;
+  }
+  .result-box { flex: 1; overflow-y: auto; white-space: pre-wrap; line-height: 1.55; user-select: text; }
+  .phonetic { color: var(--fg-muted); font-size: 12px; margin-top: 4px; }
+  .defs { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); font-size: 12px; color: var(--fg-muted); }
+  .defs div { margin-bottom: 3px; }
+  .error { color: var(--danger); }
+  .history-drawer {
+    display: none; flex-direction: column; gap: 6px; max-height: 140px; overflow-y: auto;
+    background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px; padding: 8px;
+  }
+  .history-drawer.open { display: flex; }
+  .history-item {
+    display: flex; justify-content: space-between; gap: 8px; padding: 4px 6px;
+    border-radius: 4px; cursor: pointer; font-size: 12px;
+  }
+  .history-item:hover { background: rgba(255,255,255,0.06); }
+  .history-src { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 45%; }
+  .history-dst { color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 50%; }
+  .hints { font-size: 11px; color: var(--fg-muted); display: flex; gap: 12px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="toolbar">
+    <select id="engine" title="Translation Engine">
+      <option value="google">Google Translate</option>
+      <option value="microsoft">Microsoft Translator</option>
+      <option value="deepl">DeepL</option>
+      <option value="youdao">Youdao Translate</option>
+      <option value="baidu">Baidu Translate</option>
+      <option value="openai">OpenAI / LLM</option>
+    </select>
+    <select id="sourceLang" title="Source Language (Alt+S)">
+      <option value="auto">Auto</option>
+      <option value="en">English</option>
+      <option value="zh-CN">Chinese (Simplified)</option>
+      <option value="zh-TW">Chinese (Traditional)</option>
+      <option value="ja">Japanese</option>
+      <option value="ko">Korean</option>
+      <option value="fr">French</option>
+      <option value="de">German</option>
+      <option value="es">Spanish</option>
+      <option value="ru">Russian</option>
+    </select>
+    <button id="swapBtn" class="icon-btn" title="Swap Languages (Alt+Shift+S)">⇄</button>
+    <select id="targetLang" title="Target Language (Alt+T)">
+      <option value="zh-CN">Chinese (Simplified)</option>
+      <option value="zh-TW">Chinese (Traditional)</option>
+      <option value="en">English</option>
+      <option value="ja">Japanese</option>
+      <option value="ko">Korean</option>
+      <option value="fr">French</option>
+      <option value="de">German</option>
+      <option value="es">Spanish</option>
+      <option value="ru">Russian</option>
+    </select>
+    <span class="spacer"></span>
+    <button id="historyBtn" class="icon-btn" title="History (Ctrl/Cmd+H)">History</button>
+    <button id="settingsBtn" class="icon-btn" title="Settings">⚙</button>
+    <button id="translateBtn" class="primary">Translate</button>
+  </div>
+
+  <div class="panes">
+    <div class="pane">
+      <div class="pane-header">
+        <span>Source</span>
+        <span class="spacer"></span>
+        <button id="speakSrcBtn" class="icon-btn" title="Speak Source">🔊</button>
+        <button id="clearBtn" class="icon-btn" title="Clear (Ctrl/Cmd+Shift+Backspace)">Clear</button>
+      </div>
+      <textarea id="input" placeholder="Enter text to translate... (Enter to translate, Shift+Enter for newline)"></textarea>
+    </div>
+
+    <div class="pane">
+      <div class="pane-header">
+        <span id="resultLabel">Translation</span>
+        <span class="spacer"></span>
+        <button id="speakDstBtn" class="icon-btn" title="Speak Translation (Alt+Enter)">🔊</button>
+        <button id="starBtn" class="icon-btn" title="Save to Wordbook (Ctrl/Cmd+F)">☆</button>
+        <button id="copyBtn" class="icon-btn" title="Copy Translation (Ctrl/Cmd+Shift+C)">Copy</button>
+      </div>
+      <div id="resultBox" class="result-box"></div>
+      <div id="phonetic" class="phonetic"></div>
+      <div id="defs" class="defs" style="display:none;"></div>
+    </div>
+  </div>
+
+  <div id="historyDrawer" class="history-drawer"></div>
+
+  <div class="hints">
+    <span>Alt+S/T: Lang</span>
+    <span>Alt+Shift+S: Swap</span>
+    <span>Alt+Enter: TTS</span>
+    <span>Cmd/Ctrl+F: Wordbook</span>
+    <span>Cmd/Ctrl+H: History</span>
+    <span>Cmd/Ctrl+Shift+C: Copy</span>
+  </div>
+</div>
+
+<script>
+const api = window.openidea;
+const el = (id) => document.getElementById(id);
+let currentPayload = null;
+let historyList = [];
+
+function applyTheme(theme) {
+  if (!theme) return;
+  const r = document.documentElement.style;
+  if (theme.background) r.setProperty('--bg', theme.background);
+  if (theme.surface || theme.panelBackground) r.setProperty('--bg-elev', theme.surface || theme.panelBackground);
+  if (theme.foreground) r.setProperty('--fg', theme.foreground);
+  if (theme.border) r.setProperty('--border', theme.border);
+}
+
+function speak(text, lang) {
+  if (!text || !window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  if (lang && lang !== 'auto') u.lang = lang;
+  window.speechSynthesis.speak(u);
+}
+
+function triggerTranslate() {
+  const text = el('input').value.trim();
+  if (!text) return;
+  el('resultBox').className = 'result-box';
+  el('resultBox').textContent = 'Translating...';
+  el('phonetic').textContent = '';
+  el('defs').style.display = 'none';
+  api.postMessage(JSON.stringify({
+    op: 'translate',
+    text,
+    sourceLang: el('sourceLang').value,
+    targetLang: el('targetLang').value,
+    engine: el('engine').value,
+  }));
+}
+
+function renderHistory() {
+  const drawer = el('historyDrawer');
+  drawer.innerHTML = '';
+  if (!historyList.length) {
+    drawer.innerHTML = '<div style="color:var(--fg-muted);font-size:12px;">No history yet.</div>';
+    return;
+  }
+  historyList.slice(0, 30).forEach((item) => {
+    const row = document.createElement('div');
+    row.className = 'history-item';
+    row.innerHTML = `<span class="history-src"></span><span class="history-dst"></span>`;
+    row.querySelector('.history-src').textContent = item.sourceText;
+    row.querySelector('.history-dst').textContent = item.translatedText;
+    row.onclick = () => {
+      el('input').value = item.sourceText;
+      triggerTranslate();
+      drawer.classList.remove('open');
+    };
+    drawer.appendChild(row);
+  });
+}
+
+function renderResult(payload) {
+  currentPayload = payload;
+  const r = payload.result;
+  el('resultLabel').textContent = `Translation (${r.engine})`;
+  el('resultBox').className = 'result-box';
+  el('resultBox').textContent = r.translatedText;
+  el('phonetic').textContent = r.phonetic ? `/${r.phonetic}/` : '';
+  const defsEl = el('defs');
+  if (r.definitions && r.definitions.length) {
+    defsEl.innerHTML = '';
+    r.definitions.forEach((d) => {
+      const div = document.createElement('div');
+      div.textContent = d;
+      defsEl.appendChild(div);
+    });
+    defsEl.style.display = 'block';
+  } else {
+    defsEl.style.display = 'none';
+  }
+  updateStar(payload.inWordbook);
+}
+
+function updateStar(active) {
+  const btn = el('starBtn');
+  btn.textContent = active ? '★' : '☆';
+  btn.classList.toggle('active', !!active);
+}
+
+el('translateBtn').onclick = triggerTranslate;
+el('clearBtn').onclick = () => {
+  el('input').value = '';
+  el('resultBox').textContent = '';
+  el('phonetic').textContent = '';
+  el('defs').style.display = 'none';
+  currentPayload = null;
+  updateStar(false);
+  el('input').focus();
+};
+el('swapBtn').onclick = () => {
+  const s = el('sourceLang').value;
+  const t = el('targetLang').value;
+  if (s !== 'auto') {
+    el('sourceLang').value = t;
+    el('targetLang').value = s;
+  } else {
+    el('sourceLang').value = t;
+    el('targetLang').value = t.startsWith('zh') ? 'en' : 'zh-CN';
+  }
+  if (el('input').value.trim()) triggerTranslate();
+};
+el('engine').onchange = () => {
+  api.postMessage(JSON.stringify({ op: 'setEngine', engine: el('engine').value }));
+  if (el('input').value.trim()) triggerTranslate();
+};
+el('speakSrcBtn').onclick = () => speak(el('input').value, el('sourceLang').value);
+el('speakDstBtn').onclick = () => speak(currentPayload?.result?.translatedText, el('targetLang').value);
+el('copyBtn').onclick = () => {
+  const txt = currentPayload?.result?.translatedText;
+  if (txt) api.postMessage(JSON.stringify({ op: 'copy', text: txt }));
+};
+el('starBtn').onclick = () => {
+  if (!currentPayload) return;
+  const r = currentPayload.result;
+  api.postMessage(JSON.stringify({
+    op: 'toggleWordbook',
+    entry: {
+      id: `wb-${Date.now()}`,
+      sourceText: r.sourceText,
+      translatedText: r.translatedText,
+      sourceLang: r.detectedSourceLang || currentPayload.sourceLang,
+      targetLang: currentPayload.targetLang,
+      engine: r.engine,
+      phonetic: r.phonetic || null,
+      definitions: r.definitions || [],
+      timestamp: Date.now(),
+    },
+  }));
+};
+el('historyBtn').onclick = () => {
+  el('historyDrawer').classList.toggle('open');
+  renderHistory();
+};
+el('settingsBtn').onclick = () => api.postMessage(JSON.stringify({ op: 'openSettings' }));
+
+el('input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
+    e.preventDefault();
+    triggerTranslate();
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  const mod = e.metaKey || e.ctrlKey;
+  if (e.altKey && e.shiftKey && e.code === 'KeyS') {
+    e.preventDefault(); el('swapBtn').click();
+  } else if (e.altKey && e.code === 'KeyS') {
+    e.preventDefault(); el('sourceLang').focus();
+  } else if (e.altKey && e.code === 'KeyT') {
+    e.preventDefault(); el('targetLang').focus();
+  } else if ((e.altKey || e.metaKey || e.shiftKey) && e.key === 'Enter' && document.activeElement !== el('input')) {
+    e.preventDefault(); el('speakDstBtn').click();
+  } else if (mod && e.code === 'KeyF') {
+    e.preventDefault(); el('starBtn').click();
+  } else if (mod && e.code === 'KeyH') {
+    e.preventDefault(); el('historyBtn').click();
+  } else if (mod && e.shiftKey && e.code === 'KeyC') {
+    e.preventDefault(); el('copyBtn').click();
+  } else if (mod && e.shiftKey && (e.key === 'Backspace' || e.key === 'Delete')) {
+    e.preventDefault(); el('clearBtn').click();
+  } else if (e.key === 'Escape') {
+    e.preventDefault(); api.dialog?.close();
+  }
+});
+
+if (api) {
+  if (api.theme) applyTheme(api.theme);
+  api.onThemeChange?.(applyTheme);
+  api.onMessage((raw) => {
+    const msg = JSON.parse(raw);
+    if (msg.op === 'init') {
+      if (msg.engine) el('engine').value = msg.engine;
+      if (msg.sourceLang) el('sourceLang').value = msg.sourceLang;
+      if (msg.targetLang) el('targetLang').value = msg.targetLang;
+      if (Array.isArray(msg.history)) historyList = msg.history;
+      if (msg.prefill) {
+        el('input').value = msg.prefill;
+        triggerTranslate();
+      }
+      el('input').focus();
+    } else if (msg.op === 'prefill') {
+      el('input').value = msg.text || '';
+      if (msg.text) triggerTranslate();
+    } else if (msg.op === 'result') {
+      if (Array.isArray(msg.history)) historyList = msg.history;
+      renderResult(msg.payload);
+    } else if (msg.op === 'error') {
+      el('resultBox').className = 'result-box error';
+      el('resultBox').textContent = msg.message || 'Translation failed';
+    } else if (msg.op === 'wordbookToggled') {
+      updateStar(msg.inWordbook);
+    } else if (msg.op === 'historyUpdated') {
+      historyList = msg.history || [];
+      renderHistory();
+    }
+  });
+  api.postMessage(JSON.stringify({ op: 'ready' }));
+}
+</script>
+</body>
+</html>

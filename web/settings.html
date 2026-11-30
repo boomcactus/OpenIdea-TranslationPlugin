@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Engine Configuration</title>
+<style>
+  :root {
+    --bg: #1e1f22;
+    --bg-elev: #2b2d30;
+    --border: #393b40;
+    --fg: #dfe1e5;
+    --fg-muted: #868a91;
+    --accent: #3574f0;
+    --accent-hover: #4682fa;
+    --ok: #57ab5a;
+    --danger: #e06c75;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 13px;
+  }
+  .app { display: flex; flex-direction: column; height: 100%; padding: 14px 16px; gap: 12px; }
+  .top {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+  }
+  .top label { font-weight: 600; white-space: nowrap; }
+  select, input, textarea {
+    background: var(--bg); color: var(--fg); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 9px; font-size: 13px; font-family: inherit;
+  }
+  select:focus, input:focus, textarea:focus { outline: 1px solid var(--accent); }
+  .top select { flex: 1; }
+  .badge {
+    font-size: 11px; padding: 2px 8px; border-radius: 999px;
+    border: 1px solid var(--border); color: var(--fg-muted);
+  }
+  .badge.active { border-color: var(--ok); color: var(--ok); }
+  .panel {
+    flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
+    background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px; padding: 14px;
+  }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field-row { display: flex; align-items: center; gap: 8px; }
+  .field-row input { flex: 1; }
+  .field label { font-size: 12px; font-weight: 500; color: var(--fg); }
+  .hint { font-size: 11px; color: var(--fg-muted); line-height: 1.45; }
+  .checkbox-row { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .status {
+    min-height: 20px; font-size: 12px; padding: 6px 10px; border-radius: 6px;
+    background: rgba(255,255,255,0.04); display: none;
+  }
+  .status.show { display: block; }
+  .status.ok { color: var(--ok); }
+  .status.err { color: var(--danger); }
+  .footer { display: flex; align-items: center; gap: 8px; }
+  .spacer { flex: 1; }
+  button {
+    background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 12px; font-size: 12px; cursor: pointer;
+  }
+  button:hover { background: rgba(255,255,255,0.06); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 500; }
+  button.primary:hover { background: var(--accent-hover); }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <label for="engineSelect">选择引擎</label>
+    <select id="engineSelect">
+      <option value="google">Google Translate（谷歌翻译）</option>
+      <option value="microsoft">Microsoft Translator（微软翻译）</option>
+      <option value="deepl">DeepL</option>
+      <option value="youdao">Youdao Translate（有道翻译）</option>
+      <option value="baidu">Baidu Translate（百度翻译）</option>
+      <option value="openai">OpenAI / 兼容 LLM</option>
+    </select>
+    <span id="activeBadge" class="badge">Inactive</span>
+  </div>
+
+  <div id="panel" class="panel"></div>
+
+  <div id="statusBox" class="status"></div>
+
+  <div class="footer">
+    <button id="testBtn">Test Connection</button>
+    <span class="spacer"></span>
+    <button id="setActiveBtn">Set Active</button>
+    <button id="saveBtn" class="primary">Save &amp; Use</button>
+  </div>
+</div>
+
+<script>
+const api = window.openidea;
+const el = (id) => document.getElementById(id);
+
+let state = {
+  activeEngine: 'google',
+  deeplUsePro: false,
+  microsoftRegion: 'global',
+  youdaoAppId: '',
+  youdaoAppSecret: '',
+  baiduAppId: '',
+  baiduAppSecret: '',
+  openaiBaseUrl: 'https://api.openai.com/v1',
+  openaiModel: 'gpt-4o-mini',
+  openaiSystemPrompt: '',
+  secrets: { deepl: false, microsoft: false, openai: false },
+};
+
+function applyTheme(theme) {
+  if (!theme) return;
+  const r = document.documentElement.style;
+  if (theme.background) r.setProperty('--bg', theme.background);
+  if (theme.surface || theme.panelBackground) r.setProperty('--bg-elev', theme.surface || theme.panelBackground);
+  if (theme.foreground) r.setProperty('--fg', theme.foreground);
+  if (theme.border) r.setProperty('--border', theme.border);
+}
+
+function showStatus(text, ok) {
+  const box = el('statusBox');
+  box.textContent = text;
+  box.className = `status show ${ok ? 'ok' : 'err'}`;
+}
+
+function secretRow(id, label, isSet, secretName, placeholder) {
+  return `
+    <div class="field">
+      <label>${label} <span class="badge ${isSet ? 'active' : ''}">${isSet ? 'Keychain 已保存' : '未设置'}</span></label>
+      <div class="field-row">
+        <input id="${id}" type="password" placeholder="${isSet ? '留空保持原有密钥，或输入新密钥覆盖' : placeholder}" />
+        ${isSet ? `<button type="button" data-clear-secret="${secretName}">清除</button>` : ''}
+      </div>
+    </div>
+  `;
+}
+
+function renderEnginePanel() {
+  const eng = el('engineSelect').value;
+  const badge = el('activeBadge');
+  const isActive = state.activeEngine === eng;
+  badge.textContent = isActive ? '当前激活' : '未激活';
+  badge.className = `badge ${isActive ? 'active' : ''}`;
+  el('setActiveBtn').style.display = isActive ? 'none' : 'inline-block';
+
+  const p = el('panel');
+  if (eng === 'google') {
+    p.innerHTML = `
+      <div class="field">
+        <label>Google Translate（免密钥开箱即用）</label>
+        <div class="hint">
+          无需填写 API Key，支持自动语言检测、音标、词典释义与备选译文。<br/>
+          请确保已在 <b>设置 › 插件 › Translation</b> 权限中允许访问 <code>translate.googleapis.com</code>。
+        </div>
+      </div>
+    `;
+  } else if (eng === 'microsoft') {
+    p.innerHTML = `
+      ${secretRow('microsoftKey', 'Azure Subscription Key（可选）', state.secrets.microsoft, 'microsoft-api-key', '留空则自动使用免费 Edge 翻译模式')}
+      <div class="field">
+        <label for="microsoftRegion">Azure Region</label>
+        <input id="microsoftRegion" type="text" value="${escapeAttr(state.microsoftRegion)}" placeholder="global" />
+        <div class="hint">若未设置 Key，将自动使用免费 Edge 翻译接口（需允许访问 <code>edge.microsoft.com</code>）。</div>
+      </div>
+    `;
+  } else if (eng === 'deepl') {
+    p.innerHTML = `
+      ${secretRow('deeplKey', 'DeepL API Key', state.secrets.deepl, 'deepl-api-key', '输入 DeepL Auth Key（将加密存入系统钥匙串）')}
+      <label class="checkbox-row">
+        <input id="deeplUsePro" type="checkbox" ${state.deeplUsePro ? 'checked' : ''} />
+        <span>使用 DeepL Pro 接口（<code>api.deepl.com</code>，不勾选则使用 Free 接口）</span>
+      </label>
+    `;
+  } else if (eng === 'youdao') {
+    p.innerHTML = `
+      <div class="field">
+        <label for="youdaoAppId">有道智云 App ID</label>
+        <input id="youdaoAppId" type="text" value="${escapeAttr(state.youdaoAppId)}" placeholder="输入有道应用 ID" />
+      </div>
+      <div class="field">
+        <label for="youdaoAppSecret">有道智云 App Secret</label>
+        <input id="youdaoAppSecret" type="password" value="${escapeAttr(state.youdaoAppSecret)}" placeholder="输入有道应用密钥（用于本地 SHA-256 签名）" />
+      </div>
+    `;
+  } else if (eng === 'baidu') {
+    p.innerHTML = `
+      <div class="field">
+        <label for="baiduAppId">百度翻译 App ID</label>
+        <input id="baiduAppId" type="text" value="${escapeAttr(state.baiduAppId)}" placeholder="输入百度翻译 App ID" />
+      </div>
+      <div class="field">
+        <label for="baiduAppSecret">百度翻译密钥（Secret Key）</label>
+        <input id="baiduAppSecret" type="password" value="${escapeAttr(state.baiduAppSecret)}" placeholder="输入百度翻译密钥（用于本地 MD5 签名）" />
+      </div>
+    `;
+  } else if (eng === 'openai') {
+    p.innerHTML = `
+      <div class="field">
+        <label for="openaiBaseUrl">API Base URL</label>
+        <input id="openaiBaseUrl" type="text" value="${escapeAttr(state.openaiBaseUrl)}" placeholder="https://api.openai.com/v1" />
+        <div class="hint">兼容 OpenAI、DeepSeek、Claude 中转、Gemini、Qwen、Ollama（<code>http://localhost:11434/v1</code>）等。</div>
+      </div>
+      <div class="field">
+        <label for="openaiModel">Model Name</label>
+        <input id="openaiModel" type="text" value="${escapeAttr(state.openaiModel)}" placeholder="gpt-4o-mini" />
+      </div>
+      ${secretRow('openaiKey', 'API Key', state.secrets.openai, 'openai-api-key', '输入 API Key（本地 Ollama 可留空）')}
+      <div class="field">
+        <label for="openaiSystemPrompt">Custom System Prompt（可选）</label>
+        <textarea id="openaiSystemPrompt" rows="2" placeholder="留空使用内置专业软件工程翻译提示词">${escapeHtml(state.openaiSystemPrompt)}</textarea>
+      </div>
+    `;
+  }
+
+  p.querySelectorAll('[data-clear-secret]').forEach((btn) => {
+    btn.onclick = () => {
+      api.postMessage(JSON.stringify({ op: 'clearSecret', name: btn.dataset.clearSecret }));
+    };
+  });
+}
+
+function escapeAttr(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
+function escapeHtml(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function collectCurrentFields() {
+  const eng = el('engineSelect').value;
+  const payload = { engine: eng };
+  if (eng === 'microsoft') {
+    payload.microsoftRegion = el('microsoftRegion').value.trim() || 'global';
+    const k = el('microsoftKey').value.trim();
+    if (k) payload.secretKey = { name: 'microsoft-api-key', value: k };
+  } else if (eng === 'deepl') {
+    payload.deeplUsePro = el('deeplUsePro').checked;
+    const k = el('deeplKey').value.trim();
+    if (k) payload.secretKey = { name: 'deepl-api-key', value: k };
+  } else if (eng === 'youdao') {
+    payload.youdaoAppId = el('youdaoAppId').value.trim();
+    payload.youdaoAppSecret = el('youdaoAppSecret').value.trim();
+  } else if (eng === 'baidu') {
+    payload.baiduAppId = el('baiduAppId').value.trim();
+    payload.baiduAppSecret = el('baiduAppSecret').value.trim();
+  } else if (eng === 'openai') {
+    payload.openaiBaseUrl = el('openaiBaseUrl').value.trim() || 'https://api.openai.com/v1';
+    payload.openaiModel = el('openaiModel').value.trim() || 'gpt-4o-mini';
+    payload.openaiSystemPrompt = el('openaiSystemPrompt').value;
+    const k = el('openaiKey').value.trim();
+    if (k) payload.secretKey = { name: 'openai-api-key', value: k };
+  }
+  return payload;
+}
+
+el('engineSelect').onchange = () => {
+  el('statusBox').className = 'status';
+  renderEnginePanel();
+};
+el('saveBtn').onclick = () => {
+  const cfg = collectCurrentFields();
+  cfg.activate = true;
+  api.postMessage(JSON.stringify({ op: 'saveEngineConfig', config: cfg }));
+};
+el('setActiveBtn').onclick = () => {
+  const cfg = collectCurrentFields();
+  cfg.activate = true;
+  api.postMessage(JSON.stringify({ op: 'saveEngineConfig', config: cfg }));
+};
+el('testBtn').onclick = () => {
+  const cfg = collectCurrentFields();
+  cfg.activate = false;
+  showStatus('正在保存并测试连接...', true);
+  api.postMessage(JSON.stringify({ op: 'testEngine', config: cfg }));
+};
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    api?.dialog?.close();
+  }
+});
+
+if (api) {
+  if (api.theme) applyTheme(api.theme);
+  api.onThemeChange?.(applyTheme);
+  api.onMessage((raw) => {
+    const msg = JSON.parse(raw);
+    if (msg.op === 'settingsState') {
+      state = msg.state;
+      el('engineSelect').value = state.activeEngine || 'google';
+      renderEnginePanel();
+    } else if (msg.op === 'settingsSaved') {
+      state = msg.state;
+      renderEnginePanel();
+      showStatus(msg.message || '已保存配置', true);
+    } else if (msg.op === 'testResult') {
+      showStatus(msg.message, !!msg.ok);
+    }
+  });
+  api.postMessage(JSON.stringify({ op: 'ready' }));
+}
+</script>
+</body>
+</html>

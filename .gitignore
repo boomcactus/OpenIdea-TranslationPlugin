@@ -1,0 +1,6 @@
+/target/
+/dist/
+Cargo.lock
+*.oiplugin
+*.key
+.DS_Store

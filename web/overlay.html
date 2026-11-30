@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Quick Translation</title>
+<style>
+  :root {
+    --bg: #2b2d30;
+    --border: #43454a;
+    --fg: #dfe1e5;
+    --fg-muted: #9da0a8;
+    --accent: #3574f0;
+    --star: #f2c94c;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; background: transparent;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 13px; color: var(--fg);
+  }
+  .card {
+    display: flex; flex-direction: column; height: 100%;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45); overflow: hidden;
+  }
+  .header {
+    display: flex; align-items: center; gap: 6px; padding: 8px 10px;
+    border-bottom: 1px solid var(--border); font-size: 11px; color: var(--fg-muted);
+  }
+  .title { font-weight: 600; color: var(--fg); }
+  .spacer { flex: 1; }
+  button {
+    background: transparent; color: var(--fg-muted); border: 1px solid transparent;
+    border-radius: 5px; padding: 2px 6px; font-size: 12px; cursor: pointer;
+  }
+  button:hover { background: rgba(255,255,255,0.08); color: var(--fg); }
+  button.active { color: var(--star); }
+  .body { padding: 10px 12px; overflow-y: auto; flex: 1; line-height: 1.5; user-select: text; }
+  .src { color: var(--fg-muted); font-size: 12px; margin-bottom: 6px; word-break: break-word; }
+  .dst { font-size: 14px; font-weight: 500; white-space: pre-wrap; word-break: break-word; }
+  .phonetic { color: var(--fg-muted); font-size: 12px; margin-top: 4px; }
+  .defs { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); font-size: 12px; color: var(--fg-muted); }
+  .defs div { margin-bottom: 3px; }
+  .footer {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 5px 10px; border-top: 1px solid var(--border); font-size: 11px; color: var(--fg-muted);
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="header">
+    <span class="title" id="engineBadge">Translation</span>
+    <span id="langBadge"></span>
+    <span class="spacer"></span>
+    <button id="speakBtn" title="Speak">🔊</button>
+    <button id="starBtn" title="Save to Wordbook">☆</button>
+    <button id="copyBtn" title="Copy">Copy</button>
+    <button id="anchorBtn" title="Switch Position (Center / Top-Right / Bottom-Right)">⌖</button>
+    <button id="settingsBtn" title="Configure Engines">⚙</button>
+    <button id="expandBtn" title="Open in Dialog">↗</button>
+    <button id="closeBtn" title="Close (Escape)">✕</button>
+  </div>
+  <div class="body">
+    <div id="srcText" class="src"></div>
+    <div id="dstText" class="dst">Translating...</div>
+    <div id="phonetic" class="phonetic"></div>
+    <div id="defs" class="defs" style="display:none;"></div>
+  </div>
+  <div class="footer">
+    <span>Esc to close &amp; clear inline</span>
+    <button id="replaceBtn" title="Replace selection in editor">Replace in Editor</button>
+  </div>
+</div>
+
+<script>
+const api = window.openidea;
+const el = (id) => document.getElementById(id);
+let currentPayload = null;
+
+function applyTheme(theme) {
+  if (!theme) return;
+  const r = document.documentElement.style;
+  if (theme.surface || theme.background) r.setProperty('--bg', theme.surface || theme.background);
+  if (theme.foreground) r.setProperty('--fg', theme.foreground);
+  if (theme.border) r.setProperty('--border', theme.border);
+}
+
+function render(payload) {
+  currentPayload = payload;
+  const r = payload.result;
+  el('engineBadge').textContent = r.engine.toUpperCase();
+  el('langBadge').textContent = `${r.detectedSourceLang || payload.sourceLang} → ${payload.targetLang}`;
+  el('srcText').textContent = r.sourceText;
+  el('dstText').textContent = r.translatedText;
+  el('phonetic').textContent = r.phonetic ? `/${r.phonetic}/` : '';
+  const defsEl = el('defs');
+  if (r.definitions && r.definitions.length) {
+    defsEl.innerHTML = '';
+    r.definitions.forEach((d) => {
+      const div = document.createElement('div');
+      div.textContent = d;
+      defsEl.appendChild(div);
+    });
+    defsEl.style.display = 'block';
+  } else {
+    defsEl.style.display = 'none';
+  }
+  el('starBtn').textContent = payload.inWordbook ? '★' : '☆';
+  el('starBtn').classList.toggle('active', !!payload.inWordbook);
+}
+
+el('speakBtn').onclick = () => {
+  if (!currentPayload || !window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(currentPayload.result.translatedText);
+  u.lang = currentPayload.targetLang;
+  window.speechSynthesis.speak(u);
+};
+el('copyBtn').onclick = () => {
+  if (currentPayload) api.postMessage(JSON.stringify({ op: 'copy', text: currentPayload.result.translatedText }));
+};
+el('starBtn').onclick = () => {
+  if (!currentPayload) return;
+  const r = currentPayload.result;
+  api.postMessage(JSON.stringify({
+    op: 'toggleWordbook',
+    entry: {
+      id: `wb-${Date.now()}`,
+      sourceText: r.sourceText,
+      translatedText: r.translatedText,
+      sourceLang: r.detectedSourceLang || currentPayload.sourceLang,
+      targetLang: currentPayload.targetLang,
+      engine: r.engine,
+      phonetic: r.phonetic || null,
+      definitions: r.definitions || [],
+      timestamp: Date.now(),
+    },
+  }));
+};
+el('expandBtn').onclick = () => {
+  api.postMessage(JSON.stringify({ op: 'openDialog', text: currentPayload?.result?.sourceText || null }));
+};
+el('settingsBtn').onclick = () => {
+  api.postMessage(JSON.stringify({ op: 'openSettings' }));
+};
+el('replaceBtn').onclick = () => {
+  if (currentPayload) {
+    api.postMessage(JSON.stringify({ op: 'replaceInEditor', text: currentPayload.result.translatedText }));
+    api.postMessage(JSON.stringify({ op: 'closeOverlay' }));
+  }
+};
+el('closeBtn').onclick = () => api.postMessage(JSON.stringify({ op: 'closeOverlay' }));
+
+const anchors = ['center', 'top-right', 'bottom-right'];
+let anchorIdx = 0;
+el('anchorBtn').onclick = () => {
+  anchorIdx = (anchorIdx + 1) % anchors.length;
+  api?.overlay?.place({ anchor: anchors[anchorIdx] });
+};
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    api?.postMessage(JSON.stringify({ op: 'closeOverlay' }));
+  }
+});
+
+if (api) {
+  if (api.theme) applyTheme(api.theme);
+  api.onThemeChange?.(applyTheme);
+  api.onMessage((raw) => {
+    const msg = JSON.parse(raw);
+    if (msg.op === 'result') render(msg.payload);
+    else if (msg.op === 'wordbookToggled') {
+      el('starBtn').textContent = msg.inWordbook ? '★' : '☆';
+      el('starBtn').classList.toggle('active', !!msg.inWordbook);
+    }
+  });
+  api.postMessage(JSON.stringify({ op: 'ready' }));
+}
+</script>
+</body>
+</html>
