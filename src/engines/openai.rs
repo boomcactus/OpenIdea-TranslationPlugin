@@ -47,6 +47,14 @@ pub fn translate(req: &TranslationRequest) -> Result<TranslationResult, Error> {
 pub fn parse_response(source_text: &str, body: &str) -> Result<TranslationResult, Error> {
     let v: Value = serde_json::from_str(body)
         .map_err(|e| Error::Failed(format!("OpenAI/LLM parse error: {e}")))?;
+    if let Some(err) = v.get("error") {
+        let msg = err
+            .get("message")
+            .and_then(|m| m.as_str())
+            .map(str::to_string)
+            .unwrap_or_else(|| err.to_string());
+        return Err(Error::Failed(format!("OpenAI/LLM error: {msg}")));
+    }
     let content = v
         .get("choices")
         .and_then(|c| c.as_array())
@@ -54,9 +62,9 @@ pub fn parse_response(source_text: &str, body: &str) -> Result<TranslationResult
         .and_then(|c| c.get("message"))
         .and_then(|m| m.get("content"))
         .and_then(|s| s.as_str())
-        .ok_or_else(|| Error::Failed("OpenAI/LLM missing message content".into()))?
-        .trim()
-        .to_string();
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| Error::Failed("OpenAI/LLM missing message content".into()))?;
 
     Ok(TranslationResult {
         engine: "openai".into(),
@@ -78,5 +86,14 @@ mod tests {
         let json = r#"{"choices":[{"message":{"content":"用户配置服务"}}]}"#;
         let res = parse_response("user profile service", json).unwrap();
         assert_eq!(res.translated_text, "用户配置服务");
+    }
+
+    #[test]
+    fn surfaces_openai_error_object_and_rejects_empty_translation() {
+        let err = parse_response("hello", r#"{"error":{"message":"invalid api key"}}"#).unwrap_err();
+        assert!(err.to_string().contains("invalid api key"));
+
+        let empty = parse_response("hello", r#"{"choices":[{"message":{"content":"   "}}]}"#).unwrap_err();
+        assert!(empty.to_string().contains("missing message content"));
     }
 }

@@ -99,6 +99,16 @@ pub fn translate(engine: EngineKind, req: &TranslationRequest) -> Result<Transla
     }
 }
 
+pub fn json_value_as_string(v: &serde_json::Value) -> Option<String> {
+    if let Some(s) = v.as_str() {
+        Some(s.to_string())
+    } else if let Some(n) = v.as_i64() {
+        Some(n.to_string())
+    } else {
+        v.as_u64().map(|n| n.to_string())
+    }
+}
+
 pub fn active_engine() -> EngineKind {
     if let Ok(Some(saved)) = host::storage::get("translation.active_engine") {
         return EngineKind::from_str(&saved);

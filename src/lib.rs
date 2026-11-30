@@ -17,10 +17,19 @@ use text::{
     to_case_style,
 };
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct OverlayTarget {
+    path: String,
+    version: u64,
+    range: Range,
+}
+
 #[derive(Default)]
 pub struct TranslationPlugin {
     seq: u64,
+    prefill_seq: u64,
     last_overlay_payload: Option<String>,
+    last_overlay_target: Option<OverlayTarget>,
     last_dialog_text: Option<String>,
     last_inline_target: Option<(String, Range)>,
 }
@@ -223,7 +232,20 @@ impl TranslationPlugin {
                 targets.push((word, range));
             }
         }
-        Ok(targets)
+
+        targets.sort_by_key(|(_, r)| (r.start.line, r.start.character, r.end.line, r.end.character));
+        let mut deduped: Vec<(String, Range)> = Vec::with_capacity(targets.len());
+        for (text, range) in targets {
+            let overlaps = deduped.last().is_some_and(|(_, prev)| {
+                range.start.line < prev.end.line
+                    || (range.start.line == prev.end.line && range.start.character < prev.end.character)
+                    || *prev == range
+            });
+            if !overlaps {
+                deduped.push((text, range));
+            }
+        }
+        Ok(deduped)
     }
 
     fn run_quick_translate(&mut self, ctx: &Invocation, inclusive: bool) -> Result<Option<String>, Error> {
@@ -255,13 +277,14 @@ impl TranslationPlugin {
         }
 
         let payload = self.execute_translation(&raw_text, None, None, None)?;
-        self.present_editor_translation(&path, range, &payload)?;
+        self.present_editor_translation(&path, doc.version, range, &payload)?;
         Ok(None)
     }
 
     fn present_editor_translation(
         &mut self,
         path: &str,
+        version: u64,
         range: Range,
         payload: &UiResultPayload,
     ) -> Result<(), Error> {
@@ -271,6 +294,8 @@ impl TranslationPlugin {
                 self.open_dialog_with_text(Some(payload.result.source_text.clone()))?;
             }
             "inline" => {
+                self.last_overlay_target = None;
+                self.last_overlay_payload = None;
                 if self.apply_inline_decoration(path, range, payload, true).is_ok() {
                     self.last_inline_target = Some((path.to_string(), range));
                     let _ = host::set_context("translationActive", true);
@@ -280,7 +305,14 @@ impl TranslationPlugin {
             }
             _ => {
                 let _ = self.apply_inline_decoration(path, range, payload, false);
-                self.show_overlay(payload)?;
+                self.show_overlay(
+                    OverlayTarget {
+                        path: path.to_string(),
+                        version,
+                        range,
+                    },
+                    payload,
+                )?;
             }
         }
         Ok(())
@@ -310,21 +342,25 @@ impl TranslationPlugin {
                 background: Some("#3574f02e".into()),
             }),
         };
+        let _ = host::clear_decorations("translation");
         host::set_styled_decorations(path, "translation", &[item])
     }
 
-    fn clear_inline_decoration(&mut self) {
+    fn clear_overlay_state(&mut self) {
         self.last_inline_target = None;
+        self.last_overlay_target = None;
+        self.last_overlay_payload = None;
         let _ = host::clear_decorations("translation");
     }
 
-    fn show_overlay(&mut self, payload: &UiResultPayload) -> Result<(), Error> {
+    fn show_overlay(&mut self, target: OverlayTarget, payload: &UiResultPayload) -> Result<(), Error> {
         let msg = json!({
             "op": "result",
             "payload": payload,
             "engine": engines::active_engine().as_str(),
         })
         .to_string();
+        self.last_overlay_target = Some(target);
         self.last_overlay_payload = Some(msg.clone());
         let _ = host::set_context("translationActive", true);
         host::set_context("overlayOpen", true)?;
@@ -334,14 +370,17 @@ impl TranslationPlugin {
 
     fn open_dialog_with_text(&mut self, text: Option<String>) -> Result<Option<String>, Error> {
         self.last_dialog_text = text;
+        if self.last_dialog_text.is_some() {
+            self.prefill_seq += 1;
+        }
         let _ = host::set_context("overlayOpen", false);
         let _ = host::set_context("translationActive", false);
-        self.clear_inline_decoration();
+        self.clear_overlay_state();
         host::reveal_view("translation-dialog")?;
         if let Some(ref t) = self.last_dialog_text {
             let _ = host::post_view_message(
                 "translation-dialog",
-                &json!({ "op": "prefill", "text": t }).to_string(),
+                &json!({ "op": "prefill", "text": t, "prefillSeq": self.prefill_seq }).to_string(),
             );
         }
         Ok(None)
@@ -364,10 +403,14 @@ impl TranslationPlugin {
 
         let configured_style = host::setting_string("replaceCaseStyle").unwrap_or_else(|| "ask".into());
         let style = if configured_style == "ask" {
-            let sample = &translated_items[0].1;
-            let has_multi_ascii_words = !contains_cjk(sample)
-                && sample.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).count() > 1;
-            if has_multi_ascii_words {
+            let multi_sample = translated_items.iter().map(|(_, t)| t.as_str()).find(|s| {
+                !contains_cjk(s)
+                    && s.split(|c: char| !c.is_alphanumeric())
+                        .filter(|w| !w.is_empty())
+                        .count()
+                        > 1
+            });
+            if let Some(sample) = multi_sample {
                 let items = vec![
                     PickItem::new("camelCase", &to_case_style(sample, CaseStyle::Camel)).description("camelCase"),
                     PickItem::new("PascalCase", &to_case_style(sample, CaseStyle::Pascal)).description("PascalCase"),
@@ -422,7 +465,7 @@ impl TranslationPlugin {
         }
 
         let payload = self.execute_translation(&text, None, None, None)?;
-        self.present_editor_translation(&path, range, &payload)?;
+        self.present_editor_translation(&path, doc.version, range, &payload)?;
         Ok(None)
     }
 
@@ -546,7 +589,8 @@ impl Plugin for TranslationPlugin {
             "inclusive-translate" => self.run_quick_translate(ctx, true),
             "exclusive-translate" => self.run_quick_translate(ctx, false),
             "show-dialog" => {
-                let prefill = Self::extract_editor_targets(ctx, true)
+                let inclusive = host::setting_string("wordSelectionMode").as_deref() != Some("exclusive");
+                let prefill = Self::extract_editor_targets(ctx, inclusive)
                     .ok()
                     .and_then(|t| t.into_iter().next().map(|(w, _)| w));
                 self.open_dialog_with_text(prefill)
@@ -571,7 +615,7 @@ impl Plugin for TranslationPlugin {
             "close-overlay" => {
                 let _ = host::set_context("overlayOpen", false);
                 host::set_context("translationActive", false)?;
-                self.clear_inline_decoration();
+                self.clear_overlay_state();
                 Ok(None)
             }
             _ => Err(Error::NotFound(format!("command {id}"))),
@@ -594,7 +638,12 @@ impl Views for TranslationPlugin {
     }
 
     fn handle(&mut self, view: &str, event: ViewEvent, ctx: &Invocation) -> Result<(), Error> {
-        if (view == "translation-dialog" || view == "engine-settings-dialog") && event.closed() {
+        if event.closed() {
+            if view == "quick-translation" {
+                let _ = host::set_context("overlayOpen", false);
+                let _ = host::set_context("translationActive", false);
+                self.clear_overlay_state();
+            }
             return Ok(());
         }
 
@@ -625,6 +674,7 @@ impl Views for TranslationPlugin {
                         "sourceLang": host::setting_string("sourceLang").unwrap_or_else(|| "auto".into()),
                         "targetLang": host::setting_string("targetLang").unwrap_or_else(|| "zh-CN".into()),
                         "prefill": self.last_dialog_text,
+                        "prefillSeq": self.prefill_seq,
                         "history": storage::get_history(),
                     })
                     .to_string();
@@ -698,7 +748,7 @@ impl Views for TranslationPlugin {
             WebMessage::CloseOverlay => {
                 let _ = host::set_context("overlayOpen", false);
                 let _ = host::set_context("translationActive", false);
-                self.clear_inline_decoration();
+                self.clear_overlay_state();
             }
             WebMessage::OpenSettings => {
                 let _ = host::set_context("overlayOpen", false);
@@ -772,6 +822,7 @@ impl Views for TranslationPlugin {
                             &json!({
                                 "op": "testResult",
                                 "ok": true,
+                                "state": Self::settings_snapshot(),
                                 "message": format!("测试成功 ({}): hello → {}", engine.display_name(), res.translated_text)
                             })
                             .to_string(),
@@ -780,26 +831,36 @@ impl Views for TranslationPlugin {
                     Err(e) => {
                         let _ = host::post_view_message(
                             view,
-                            &json!({ "op": "testResult", "ok": false, "message": format!("测试失败: {e}") }).to_string(),
+                            &json!({
+                                "op": "testResult",
+                                "ok": false,
+                                "state": Self::settings_snapshot(),
+                                "message": format!("测试失败: {e}")
+                            })
+                            .to_string(),
                         );
                     }
                 }
             }
             WebMessage::ReplaceInEditor { text } => {
-                if let Some(editor) = ctx.editor() {
-                    let doc = editor.document()?;
-                    let targets = Self::extract_editor_targets(ctx, true)?;
-                    let edits: Vec<TextEdit> = targets
-                        .into_iter()
-                        .map(|(_, range)| TextEdit {
-                            range,
-                            text: text.clone(),
-                        })
-                        .collect();
-                    if !edits.is_empty() {
-                        editor.apply_edits(doc.version, &edits)?;
-                    }
+                let Some(target) = self.last_overlay_target.as_ref() else {
+                    return Err(Error::NotFound("no active overlay translation target".into()));
+                };
+                let editor = ctx
+                    .editor()
+                    .ok_or_else(|| Error::NotFound("no active editor".into()))?;
+                let doc = editor.document()?;
+                if editor.path() != target.path || doc.version != target.version {
+                    return Err(Error::Stale);
                 }
+                editor.apply_edits(
+                    target.version,
+                    &[TextEdit {
+                        range: target.range,
+                        text,
+                    }],
+                )?;
+                self.last_overlay_target = None;
             }
         }
         Ok(())
@@ -1006,5 +1067,257 @@ mod tests {
             )
             .unwrap();
         assert!(!host::secret_is_set("deepl-api-key"));
+    }
+
+    #[test]
+    fn overlay_replace_only_updates_translated_target_range_with_multiple_selections() {
+        let host = MockHost::install().with_capabilities(&[
+            "editor.read",
+            "editor.write",
+            "storage",
+            "net:translate.googleapis.com",
+        ]);
+        host.open_editor(
+            "/proj/main.rs",
+            "rust",
+            "用户信息 订单信息",
+            &[(0, 0, 0, 4), (0, 5, 0, 9)],
+        );
+        host.on_fetch(|_req| {
+            Ok(HttpResponse {
+                status: 200,
+                headers: vec![],
+                body: r#"[[["userProfile","用户信息",null,null,10]],[],"zh-CN"]"#
+                    .as_bytes()
+                    .to_vec(),
+            })
+        });
+
+        let mut plugin = TranslationPlugin::default();
+        let inv = host.invocation();
+        plugin.run_command("translate", &inv, None).unwrap();
+
+        plugin
+            .handle(
+                "quick-translation",
+                ViewEvent::Message(r#"{"op":"replaceInEditor","text":"userProfile"}"#.into()),
+                &inv,
+            )
+            .unwrap();
+        assert_eq!(host.editor_text(), "userProfile 订单信息");
+
+        plugin
+            .handle("quick-translation", ViewEvent::Message(r#"{"op":"closeOverlay"}"#.into()), &inv)
+            .unwrap();
+
+        let err = plugin
+            .handle(
+                "quick-translation",
+                ViewEvent::Message(r#"{"op":"replaceInEditor","text":"userProfile"}"#.into()),
+                &inv,
+            )
+            .unwrap_err();
+        assert!(matches!(err, Error::NotFound(_)));
+        assert_eq!(host.editor_text(), "userProfile 订单信息");
+    }
+
+    #[test]
+    fn overlay_replace_rejects_stale_version_or_switched_file() {
+        let host = MockHost::install().with_capabilities(&[
+            "editor.read",
+            "editor.write",
+            "storage",
+            "net:translate.googleapis.com",
+        ]);
+        host.open_editor("/proj/a.rs", "rust", "用户信息", &[(0, 0, 0, 4)]);
+        host.on_fetch(|_req| {
+            Ok(HttpResponse {
+                status: 200,
+                headers: vec![],
+                body: r#"[[["userProfile","用户信息",null,null,10]],[],"zh-CN"]"#
+                    .as_bytes()
+                    .to_vec(),
+            })
+        });
+
+        let mut plugin = TranslationPlugin::default();
+        plugin.run_command("translate", &host.invocation(), None).unwrap();
+
+        // Simulate user editing the document before clicking Replace in overlay.
+        let editor = host.invocation().editor().unwrap();
+        let doc = editor.document().unwrap();
+        editor
+            .apply_edits(
+                doc.version,
+                &[TextEdit {
+                    range: Range::new(openidea_plugin::Position::default(), openidea_plugin::Position::default()),
+                    text: "// ".into(),
+                }],
+            )
+            .unwrap();
+
+        let err = plugin
+            .handle(
+                "quick-translation",
+                ViewEvent::Message(r#"{"op":"replaceInEditor","text":"userProfile"}"#.into()),
+                &host.invocation(),
+            )
+            .unwrap_err();
+        assert_eq!(err, Error::Stale);
+        assert_eq!(host.editor_text(), "// 用户信息");
+
+        // Switching to a different file with version=1 must also be rejected.
+        host.open_editor("/proj/b.rs", "rust", "订单信息", &[(0, 0, 0, 4)]);
+        let err = plugin
+            .handle(
+                "quick-translation",
+                ViewEvent::Message(r#"{"op":"replaceInEditor","text":"userProfile"}"#.into()),
+                &host.invocation(),
+            )
+            .unwrap_err();
+        assert_eq!(err, Error::Stale);
+        assert_eq!(host.editor_text(), "订单信息");
+    }
+
+    #[test]
+    fn replace_with_translation_translates_multiple_selections_individually() {
+        let host = MockHost::install().with_capabilities(&[
+            "editor.read",
+            "editor.write",
+            "storage",
+            "net:translate.googleapis.com",
+        ]);
+        host.set_setting("replaceCaseStyle", "\"camelCase\"");
+        host.open_editor(
+            "/proj/main.rs",
+            "rust",
+            "用户信息 订单信息",
+            &[(0, 0, 0, 4), (0, 5, 0, 9)],
+        );
+        host.on_fetch(|req| {
+            let body = if req.url.contains("%E8%AE%A2%E5%8D%95") {
+                r#"[[["order profile","订单信息",null,null,10]],[],"zh-CN"]"#
+            } else {
+                r#"[[["user profile","用户信息",null,null,10]],[],"zh-CN"]"#
+            };
+            Ok(HttpResponse {
+                status: 200,
+                headers: vec![],
+                body: body.as_bytes().to_vec(),
+            })
+        });
+
+        let mut plugin = TranslationPlugin::default();
+        plugin
+            .run_command("replace-with-translation", &host.invocation(), None)
+            .unwrap();
+        assert_eq!(host.editor_text(), "userProfile orderProfile");
+    }
+
+    #[test]
+    fn dialog_youdao_translate_uses_current_utc_timestamp_and_nonce() {
+        let host = MockHost::install().with_capabilities(&[
+            "storage",
+            "net:openapi.youdao.com",
+        ]);
+        host.set_setting("engine", "\"youdao\"");
+        host.set_setting("youdaoAppId", "\"app123\"");
+        host.set_setting("youdaoAppSecret", "\"sec456\"");
+        engines::sync_native_settings();
+
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        host.on_fetch(move |req| {
+            let body = std::str::from_utf8(req.body.as_deref().unwrap_or(&[])).unwrap();
+            let curtime: u64 = body
+                .split('&')
+                .find_map(|p| p.strip_prefix("curtime="))
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0);
+            if now.abs_diff(curtime) > 300 {
+                return Ok(HttpResponse {
+                    status: 200,
+                    headers: vec![],
+                    body: br#"{"errorCode":"206"}"#.to_vec(),
+                });
+            }
+            Ok(HttpResponse {
+                status: 200,
+                headers: vec![],
+                body: r#"{"errorCode":"0","translation":["你好"]}"#.as_bytes().to_vec(),
+            })
+        });
+
+        let mut plugin = TranslationPlugin::default();
+        plugin
+            .handle(
+                "translation-dialog",
+                ViewEvent::Message(
+                    r#"{"op":"translate","text":"hello","sourceLang":"en","targetLang":"zh-CN","engine":"youdao"}"#.into(),
+                ),
+                &host.invocation(),
+            )
+            .unwrap();
+
+        let msgs = host.view_messages();
+        assert!(msgs.iter().any(|(v, m)| v == "translation-dialog" && m.contains("你好")));
+        assert!(!msgs.iter().any(|(_, m)| m.contains("errorCode: 206")));
+    }
+
+    #[test]
+    fn deduplicates_multiple_cursors_in_same_word_during_replace() {
+        let host = MockHost::install().with_capabilities(&[
+            "editor.read",
+            "editor.write",
+            "storage",
+            "net:translate.googleapis.com",
+        ]);
+        host.set_setting("replaceCaseStyle", "\"camelCase\"");
+        // Two cursors inside the exact same word `用户信息`
+        host.open_editor(
+            "/proj/main.rs",
+            "rust",
+            "let x = 用户信息;",
+            &[(0, 9, 0, 9), (0, 11, 0, 11)],
+        );
+        host.on_fetch(|_req| {
+            Ok(HttpResponse {
+                status: 200,
+                headers: vec![],
+                body: r#"[[["user profile","用户信息",null,null,10]],[],"zh-CN"]"#
+                    .as_bytes()
+                    .to_vec(),
+            })
+        });
+
+        let mut plugin = TranslationPlugin::default();
+        plugin
+            .run_command("replace-with-translation", &host.invocation(), None)
+            .unwrap();
+        assert_eq!(host.editor_text(), "let x = userProfile;");
+    }
+
+    #[test]
+    fn activate_subscribes_settings_changed_when_events_capability_granted() {
+        let host = MockHost::install().with_capabilities(&["storage", "events"]);
+        let mut plugin = TranslationPlugin::default();
+        plugin.activate(&Context::default()).unwrap();
+
+        host.set_setting("engine", "\"deepl\"");
+        host.set_setting("targetLang", "\"en\"");
+        plugin.handle_events(
+            &[Event::Other {
+                kind: EventKind::SettingsChanged.name().to_string(),
+                data: serde_json::json!(["engine", "targetLang"]).to_string(),
+            }],
+            &host.invocation(),
+        );
+
+        assert_eq!(engines::active_engine(), EngineKind::Deepl);
+        let items = host.status_items();
+        let status = items.get("engine").unwrap();
+        assert!(status.text.contains("DeepL") && status.text.contains("en"));
     }
 }

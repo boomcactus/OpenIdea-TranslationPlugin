@@ -58,8 +58,9 @@ pub fn parse_response(source_text: &str, body: &str) -> Result<TranslationResult
     let translated_text = first
         .get("text")
         .and_then(|s| s.as_str())
-        .ok_or_else(|| Error::Failed("DeepL missing text".into()))?
-        .to_string();
+        .map(str::to_string)
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| Error::Failed("DeepL missing text".into()))?;
     let detected_source_lang = first
         .get("detected_source_language")
         .and_then(|s| s.as_str())

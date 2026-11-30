@@ -102,14 +102,17 @@ function render() {
         ${activeTab === 'wordbook' ? '<button class="mini del" title="Remove">✕</button>' : ''}
       </div>
       <div class="dst"></div>
-      <div class="meta"><span>${entry.engine}</span><span>${entry.sourceLang} → ${entry.targetLang}</span></div>
+      <div class="meta"><span class="meta-engine"></span><span class="meta-langs"></span></div>
     `;
     card.querySelector('.src').textContent = entry.sourceText;
     card.querySelector('.dst').textContent = entry.translatedText;
+    card.querySelector('.meta-engine').textContent = entry.engine || '';
+    card.querySelector('.meta-langs').textContent = `${entry.sourceLang || ''} → ${entry.targetLang || ''}`;
     card.querySelector('.speak').onclick = () => {
       if (!window.speechSynthesis) return;
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(entry.sourceText);
+      if (entry.sourceLang && entry.sourceLang !== 'auto') u.lang = entry.sourceLang;
       window.speechSynthesis.speak(u);
     };
     card.querySelector('.copy').onclick = () => {

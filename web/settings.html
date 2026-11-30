@@ -299,6 +299,10 @@ if (api) {
       renderEnginePanel();
       showStatus(msg.message || '已保存配置', true);
     } else if (msg.op === 'testResult') {
+      if (msg.state) {
+        state = msg.state;
+        renderEnginePanel();
+      }
       showStatus(msg.message, !!msg.ok);
     }
   });

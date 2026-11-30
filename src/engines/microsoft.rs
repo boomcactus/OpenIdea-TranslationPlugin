@@ -1,13 +1,14 @@
+use crate::crypto::url_encode;
 use crate::engines::{TranslationRequest, TranslationResult};
 use openidea_plugin::{Error, HttpRequest, host};
 use serde_json::{Value, json};
 
 pub fn translate(req: &TranslationRequest) -> Result<TranslationResult, Error> {
-    let tl = map_lang(&req.target_lang);
+    let tl = url_encode(map_lang(&req.target_lang));
     let sl = if req.source_lang == "auto" || req.source_lang.is_empty() {
         String::new()
     } else {
-        format!("&from={}", map_lang(&req.source_lang))
+        format!("&from={}", url_encode(map_lang(&req.source_lang)))
     };
 
     let body = serde_json::to_vec(&json!([{ "Text": req.text }]))
@@ -80,8 +81,9 @@ pub fn parse_response(source_text: &str, body: &str) -> Result<TranslationResult
         .and_then(|a| a.first())
         .and_then(|item| item.get("text"))
         .and_then(|s| s.as_str())
-        .ok_or_else(|| Error::Failed("Microsoft Translator missing text".into()))?
-        .to_string();
+        .map(str::to_string)
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| Error::Failed("Microsoft Translator missing text".into()))?;
 
     let detected_source_lang = first
         .get("detectedLanguage")

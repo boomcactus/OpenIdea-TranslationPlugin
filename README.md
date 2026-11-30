@@ -36,6 +36,7 @@ This plugin runs inside OpenIDEA's WebAssembly sandbox and requests only the cap
 | `editor.write` | Required | Apply undoable text edits for **Translate and Replace**. |
 | `project.read` | Required | Render non-destructive inline highlights and Markdown hover cards in project files via `decorations`. |
 | `storage` | Required | Persist active engine preference, Wordbook entries, and translation history locally. |
+| `events` | Optional | Observe `settings-changed` events to sync native setting updates live. |
 | `net:translate.googleapis.com` | Optional | Send translation requests to Google Translate. |
 | `net:api.cognitive.microsofttranslator.com` | Optional | Send translation requests to Microsoft Translator (Azure API). |
 | `net:edge.microsoft.com` | Optional | Obtain free Edge Translator auth token when no Azure key is set. |
@@ -52,7 +53,7 @@ This plugin runs inside OpenIDEA's WebAssembly sandbox and requests only the cap
 ```sh
 cargo test
 openidea-plugin build
-openidea-plugin pack . --out dist/boomcactus.translation-0.1.7.oiplugin
+openidea-plugin pack . --out dist/boomcactus.translation-0.1.8.oiplugin
 # Or link directly for local development:
 openidea-plugin link .
 ```

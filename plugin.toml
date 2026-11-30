@@ -1,6 +1,6 @@
 id = "boomcactus.translation"
 name = "Translation"
-version = "0.1.7"
+version = "0.1.8"
 description = """
 Multi-engine translation plugin for OpenIDEA, compatible with IntelliJ TranslationPlugin workflows and shortcuts.
 
@@ -11,7 +11,7 @@ Multi-engine translation plugin for OpenIDEA, compatible with IntelliJ Translati
 authors = ["boomcactus"]
 homepage = "https://github.com/boomcactus/OpenIdea-TranslationPlugin"
 license = "Apache-2.0"
-change-notes = "0.1.7 — Simplified Overview description to focus on supported features."
+change-notes = "0.1.8 — Bind overlay replace to original file/version/range, use dynamic UTC timestamp & nonce for Youdao/Baidu, fix Python docstring/UTF-16 range extraction, add events capability for live settings sync, and harden engine/dialog edge cases."
 categories = ["tools", "ai"]
 icon = "icon.svg"
 icon-dark = "icon_dark.svg"
@@ -22,6 +22,7 @@ activation = ["on-command:*", "on-view:wordbook-view"]
 [capabilities]
 required = ["editor.read", "editor.write", "project.read", "storage"]
 optional = [
+  "events",
   "net:translate.googleapis.com",
   "net:api-free.deepl.com",
   "net:api.deepl.com",

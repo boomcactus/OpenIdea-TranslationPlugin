@@ -147,6 +147,7 @@ const api = window.openidea;
 const el = (id) => document.getElementById(id);
 let currentPayload = null;
 let historyList = [];
+let lastPrefillSeq = 0;
 
 function applyTheme(theme) {
   if (!theme) return;
@@ -257,8 +258,15 @@ el('engine').onchange = () => {
   api.postMessage(JSON.stringify({ op: 'setEngine', engine: el('engine').value }));
   if (el('input').value.trim()) triggerTranslate();
 };
-el('speakSrcBtn').onclick = () => speak(el('input').value, el('sourceLang').value);
-el('speakDstBtn').onclick = () => speak(currentPayload?.result?.translatedText, el('targetLang').value);
+el('speakSrcBtn').onclick = () => {
+  const srcText = el('input').value;
+  const lang =
+    currentPayload && currentPayload.result?.sourceText === srcText.trim()
+      ? (currentPayload.result.detectedSourceLang || el('sourceLang').value)
+      : el('sourceLang').value;
+  speak(srcText, lang);
+};
+el('speakDstBtn').onclick = () => speak(currentPayload?.result?.translatedText, currentPayload?.targetLang || el('targetLang').value);
 el('copyBtn').onclick = () => {
   const txt = currentPayload?.result?.translatedText;
   if (txt) api.postMessage(JSON.stringify({ op: 'copy', text: txt }));
@@ -302,7 +310,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault(); el('sourceLang').focus();
   } else if (e.altKey && e.code === 'KeyT') {
     e.preventDefault(); el('targetLang').focus();
-  } else if ((e.altKey || e.metaKey || e.shiftKey) && e.key === 'Enter' && document.activeElement !== el('input')) {
+  } else if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.key === 'Enter') {
     e.preventDefault(); el('speakDstBtn').click();
   } else if (mod && e.code === 'KeyF') {
     e.preventDefault(); el('starBtn').click();
@@ -327,12 +335,15 @@ if (api) {
       if (msg.sourceLang) el('sourceLang').value = msg.sourceLang;
       if (msg.targetLang) el('targetLang').value = msg.targetLang;
       if (Array.isArray(msg.history)) historyList = msg.history;
-      if (msg.prefill) {
+      if (msg.prefill && (!msg.prefillSeq || msg.prefillSeq !== lastPrefillSeq)) {
+        lastPrefillSeq = msg.prefillSeq || lastPrefillSeq;
         el('input').value = msg.prefill;
         triggerTranslate();
       }
       el('input').focus();
     } else if (msg.op === 'prefill') {
+      if (msg.prefillSeq && msg.prefillSeq === lastPrefillSeq) return;
+      if (msg.prefillSeq) lastPrefillSeq = msg.prefillSeq;
       el('input').value = msg.text || '';
       if (msg.text) triggerTranslate();
     } else if (msg.op === 'result') {

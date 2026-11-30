@@ -214,10 +214,10 @@ pub fn extract_comment_with_range(text: &str, pos: Position) -> Option<(String, 
     let line_idx = (pos.line as usize).min(lines.len().saturating_sub(1));
     let current = lines[line_idx].trim();
 
-    if let Some(res) = extract_block_comment(&lines, line_idx, "/*", "*/") {
+    if let Some(res) = extract_block_comment(&lines, pos, "/*", "*/") {
         return Some(res);
     }
-    if let Some(res) = extract_block_comment(&lines, line_idx, "\"\"\"", "\"\"\"") {
+    if let Some(res) = extract_block_comment(&lines, pos, "\"\"\"", "\"\"\"") {
         return Some(res);
     }
 
@@ -240,7 +240,8 @@ pub fn extract_comment_with_range(text: &str, pos: Position) -> Option<(String, 
     if cleaned.is_empty() {
         None
     } else {
-        let start_col = lines[start].find(prefix).unwrap_or(0) as u32;
+        let start_byte = lines[start].find(prefix).unwrap_or(0);
+        let start_col = lines[start][..start_byte].encode_utf16().count() as u32;
         let end_col = lines[end].encode_utf16().count() as u32;
         let range = Range::new(Position::new(start as u32, start_col), Position::new(end as u32, end_col));
         Some((cleaned.join("\n"), range))
@@ -274,65 +275,71 @@ fn strip_single_line_prefix(trimmed: &str) -> String {
     s.trim().to_string()
 }
 
-fn extract_block_comment(lines: &[&str], line_idx: usize, open: &str, close: &str) -> Option<(String, Range)> {
-    // Search upward for `open` without encountering `close` first (unless on same line)
-    let cur = lines[line_idx];
-    if cur.contains(open) && cur.contains(close) {
-        let s_idx = cur.find(open)?;
-        let e_idx = cur.rfind(close)?;
-        let s = s_idx + open.len();
-        if e_idx >= s {
-            let inner = clean_block_line(&cur[s..e_idx]);
-            if !inner.is_empty() {
-                let start_col = cur[..s_idx].encode_utf16().count() as u32;
-                let end_col = cur[..e_idx + close.len()].encode_utf16().count() as u32;
-                let range = Range::new(Position::new(line_idx as u32, start_col), Position::new(line_idx as u32, end_col));
-                return Some((inner, range));
+fn extract_block_comment(lines: &[&str], pos: Position, open: &str, close: &str) -> Option<(String, Range)> {
+    let line_idx = (pos.line as usize).min(lines.len().saturating_sub(1));
+    let mut active: Option<(usize, usize)> = None;
+    let mut candidate: Option<(usize, usize, usize, usize)> = None;
+
+    for (i, &line) in lines.iter().enumerate() {
+        let mut cursor = 0usize;
+        while cursor < line.len() {
+            if let Some((start_line, open_byte)) = active {
+                let Some(rel_end) = line[cursor..].find(close) else {
+                    break;
+                };
+                let close_byte = cursor + rel_end;
+                active = None;
+                if line_idx >= start_line && line_idx <= i {
+                    let span = (start_line, open_byte, i, close_byte);
+                    if start_line == i {
+                        let start_col = line[..open_byte].encode_utf16().count() as u32;
+                        let end_col = line[..close_byte + close.len()].encode_utf16().count() as u32;
+                        if pos.character >= start_col && pos.character <= end_col {
+                            return format_block_span(lines, span, open, close);
+                        }
+                    }
+                    if candidate.is_none() {
+                        candidate = Some(span);
+                    }
+                }
+                cursor = close_byte + close.len();
+            } else {
+                let Some(rel_start) = line[cursor..].find(open) else {
+                    break;
+                };
+                let open_byte = cursor + rel_start;
+                if single_line_comment_prefix(line[..open_byte].trim_start()).is_some() {
+                    break;
+                }
+                active = Some((i, open_byte));
+                cursor = open_byte + open.len();
             }
         }
+        if active.is_none() && i >= line_idx {
+            break;
+        }
     }
 
-    let mut start = None;
-    for i in (0..=line_idx).rev() {
-        if i < line_idx && lines[i].contains(close) && !lines[i].contains(open) {
-            break;
-        }
-        if lines[i].contains(open) {
-            start = Some(i);
-            break;
-        }
-    }
-    let start = start?;
+    candidate.and_then(|span| format_block_span(lines, span, open, close))
+}
 
-    let mut end = None;
-    for (i, line) in lines.iter().enumerate().skip(start) {
-        if (i > start || open != close) && line.contains(close) {
-            end = Some(i);
-            break;
-        }
-        if open == close && i > start && line.contains(close) {
-            end = Some(i);
-            break;
-        }
-    }
-    let end = end?;
-    if line_idx < start || line_idx > end {
-        return None;
-    }
-
+fn format_block_span(
+    lines: &[&str],
+    (start_line, open_byte, end_line, close_byte): (usize, usize, usize, usize),
+    open: &str,
+    close: &str,
+) -> Option<(String, Range)> {
     let mut out = Vec::new();
-    for (i, line) in lines[start..=end].iter().enumerate() {
-        let mut s = *line;
-        if i == 0 {
-            if let Some(pos) = s.find(open) {
-                s = &s[pos + open.len()..];
-            }
-        }
-        if i == end - start {
-            if let Some(pos) = s.rfind(close) {
-                s = &s[..pos];
-            }
-        }
+    for (offset_idx, &line) in lines[start_line..=end_line].iter().enumerate() {
+        let s = if start_line == end_line {
+            &line[open_byte + open.len()..close_byte]
+        } else if offset_idx == 0 {
+            &line[open_byte + open.len()..]
+        } else if offset_idx == end_line - start_line {
+            &line[..close_byte]
+        } else {
+            line
+        };
         let cleaned = clean_block_line(s);
         if !cleaned.is_empty() {
             out.push(cleaned);
@@ -342,11 +349,12 @@ fn extract_block_comment(lines: &[&str], line_idx: usize, open: &str, close: &st
     if out.is_empty() {
         None
     } else {
-        let open_byte = lines[start].find(open).unwrap_or(0);
-        let start_col = lines[start][..open_byte].encode_utf16().count() as u32;
-        let close_byte = lines[end].rfind(close).map(|p| p + close.len()).unwrap_or(lines[end].len());
-        let end_col = lines[end][..close_byte].encode_utf16().count() as u32;
-        let range = Range::new(Position::new(start as u32, start_col), Position::new(end as u32, end_col));
+        let start_col = lines[start_line][..open_byte].encode_utf16().count() as u32;
+        let end_col = lines[end_line][..close_byte + close.len()].encode_utf16().count() as u32;
+        let range = Range::new(
+            Position::new(start_line as u32, start_col),
+            Position::new(end_line as u32, end_col),
+        );
         Some((out.join("\n"), range))
     }
 }
@@ -394,5 +402,38 @@ mod tests {
 
         let block = "/**\n * Hello world\n * @param x value\n */\nfn bar() {}";
         assert_eq!(extract_comment_at(block, Position::new(1, 5)).as_deref(), Some("Hello world\n@param x value"));
+        assert_eq!(extract_comment_at(block, Position::new(4, 2)), None);
+    }
+
+    #[test]
+    fn extracts_python_docstrings_without_leaking_between_functions() {
+        let py = concat!(
+            "def first():\n",
+            "    \"\"\"\n",
+            "    First doc\n",
+            "    \"\"\"\n",
+            "    x = 1\n",
+            "\n",
+            "def second():\n",
+            "    \"\"\"Second doc\"\"\"\n",
+        );
+        // Opening, interior, and closing docstring lines all extract the first docstring.
+        assert_eq!(extract_comment_at(py, Position::new(1, 5)).as_deref(), Some("First doc"));
+        assert_eq!(extract_comment_at(py, Position::new(2, 6)).as_deref(), Some("First doc"));
+        assert_eq!(extract_comment_at(py, Position::new(3, 5)).as_deref(), Some("First doc"));
+        // Code between two docstrings must NOT extract a comment.
+        assert_eq!(extract_comment_at(py, Position::new(4, 6)), None);
+        assert_eq!(extract_comment_at(py, Position::new(6, 4)), None);
+        // Single-line docstring extracts cleanly.
+        assert_eq!(extract_comment_at(py, Position::new(7, 8)).as_deref(), Some("Second doc"));
+    }
+
+    #[test]
+    fn single_line_comment_range_uses_utf16_column() {
+        // Leading full-width ideographic space (3 UTF-8 bytes, 1 UTF-16 unit) before `//`
+        let code = "\u{3000}// 你好";
+        let (text, range) = extract_comment_with_range(code, Position::new(0, 3)).unwrap();
+        assert_eq!(text, "你好");
+        assert_eq!(range.start, Position::new(0, 1));
     }
 }

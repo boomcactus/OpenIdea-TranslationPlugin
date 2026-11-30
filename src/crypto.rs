@@ -1,5 +1,38 @@
-//! Lightweight cryptographic hashes (MD5, SHA-256) and URL encoding for
-//! translation APIs without pulling heavy external dependencies into Wasm.
+//! Lightweight cryptographic hashes (MD5, SHA-256), URL encoding, and
+//! request nonce / UTC timestamp helpers without external dependencies.
+
+use std::collections::hash_map::RandomState;
+use std::hash::BuildHasher;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+static NONCE_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// Returns the current UTC Unix timestamp in whole seconds.
+pub fn utc_timestamp_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// Generates a non-repeating 64-bit value by mixing WASI/OS randomness,
+/// sub-second clock entropy, and a monotonic counter.
+pub fn random_u64() -> u64 {
+    let now_nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let seq = NONCE_COUNTER.fetch_add(1, Ordering::Relaxed);
+    RandomState::new().hash_one((now_nanos, seq))
+}
+
+/// Generates a fresh 32-character hexadecimal URL-safe nonce per request.
+pub fn generate_nonce() -> String {
+    let hi = random_u64();
+    let lo = random_u64();
+    format!("{hi:016x}{lo:016x}")
+}
 
 pub fn url_encode(input: &str) -> String {
     let mut out = String::with_capacity(input.len() * 2);
@@ -196,5 +229,17 @@ mod tests {
     fn url_encodes_utf8() {
         assert_eq!(url_encode("hello world!"), "hello%20world%21");
         assert_eq!(url_encode("中文"), "%E4%B8%AD%E6%96%87");
+    }
+
+    #[test]
+    fn generates_distinct_nonces_and_current_utc_seconds() {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        let ts = utc_timestamp_secs();
+        assert!(ts.abs_diff(now) <= 5);
+        let n1 = generate_nonce();
+        let n2 = generate_nonce();
+        assert_eq!(n1.len(), 32);
+        assert_eq!(n2.len(), 32);
+        assert_ne!(n1, n2);
     }
 }
