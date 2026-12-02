@@ -20,9 +20,9 @@
 
 | 操作 | Windows / Linux | macOS |
 | --- | --- | --- |
-| 翻译选区 / 单词（居中弹窗） | `Ctrl+Shift+Y` | `Ctrl+Command+U` |
-| 在编辑器中翻译并替换 | `Ctrl+Shift+X` | `Ctrl+Command+O` |
-| 切换翻译引擎 | `Ctrl+Shift+S` | `Ctrl+Command+Y` |
+| 翻译选区 / 单词（居中弹窗） | `Ctrl+Shift+Y` | `Ctrl+Cmd+U` |
+| 在编辑器中翻译并替换 | `Ctrl+Shift+X` | `Ctrl+Cmd+O` |
+| 切换翻译引擎 | `Ctrl+Shift+S` | `Ctrl+Cmd+Y` |
 | 翻译文档 / 注释 | `Ctrl+Shift+Q` | `Ctrl+Q` |
 | 关闭弹窗 / 清除高亮 | `Escape` | `Escape` |
 
