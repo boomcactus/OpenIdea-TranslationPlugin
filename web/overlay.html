@@ -14,14 +14,13 @@
   }
   * { box-sizing: border-box; }
   html, body {
-    margin: 0; padding: 0; width: 100%; height: 100%; background: transparent;
+    margin: 0; padding: 0; width: 100%; height: 100%; background: var(--bg);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     font-size: 13px; color: var(--fg);
   }
   .card {
     display: flex; flex-direction: column; height: 100%;
-    background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.45); overflow: hidden;
+    background: var(--bg); overflow: hidden;
   }
   .header {
     display: flex; align-items: center; gap: 6px; padding: 8px 10px;
@@ -56,7 +55,6 @@
     <button id="speakBtn" title="Speak">🔊</button>
     <button id="starBtn" title="Save to Wordbook">☆</button>
     <button id="copyBtn" title="Copy">Copy</button>
-    <button id="anchorBtn" title="Switch Position (Center / Top-Right / Bottom-Right)">⌖</button>
     <button id="settingsBtn" title="Configure Engines">⚙</button>
     <button id="expandBtn" title="Open in Dialog">↗</button>
     <button id="closeBtn" title="Close (Escape)">✕</button>
@@ -68,7 +66,7 @@
     <div id="defs" class="defs" style="display:none;"></div>
   </div>
   <div class="footer">
-    <span>Esc to close &amp; clear inline</span>
+    <span>Esc to close · click outside to dismiss</span>
     <button id="replaceBtn" title="Replace selection in editor">Replace in Editor</button>
   </div>
 </div>
@@ -138,31 +136,30 @@ el('starBtn').onclick = () => {
     },
   }));
 };
+function closePopup() {
+  if (api?.dialog?.close) api.dialog.close();
+  else api?.postMessage(JSON.stringify({ op: 'closeOverlay' }));
+}
+
 el('expandBtn').onclick = () => {
   api.postMessage(JSON.stringify({ op: 'openDialog', text: currentPayload?.result?.sourceText || null }));
+  closePopup();
 };
 el('settingsBtn').onclick = () => {
   api.postMessage(JSON.stringify({ op: 'openSettings' }));
+  closePopup();
 };
 el('replaceBtn').onclick = () => {
   if (currentPayload) {
     api.postMessage(JSON.stringify({ op: 'replaceInEditor', text: currentPayload.result.translatedText }));
-    api.postMessage(JSON.stringify({ op: 'closeOverlay' }));
   }
 };
-el('closeBtn').onclick = () => api.postMessage(JSON.stringify({ op: 'closeOverlay' }));
-
-const anchors = ['center', 'top-right', 'bottom-right'];
-let anchorIdx = 0;
-el('anchorBtn').onclick = () => {
-  anchorIdx = (anchorIdx + 1) % anchors.length;
-  api?.overlay?.place({ anchor: anchors[anchorIdx] });
-};
+el('closeBtn').onclick = closePopup;
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     e.preventDefault();
-    api?.postMessage(JSON.stringify({ op: 'closeOverlay' }));
+    closePopup();
   }
 });
 
@@ -172,6 +169,7 @@ if (api) {
   api.onMessage((raw) => {
     const msg = JSON.parse(raw);
     if (msg.op === 'result') render(msg.payload);
+    else if (msg.op === 'close') closePopup();
     else if (msg.op === 'wordbookToggled') {
       el('starBtn').textContent = msg.inWordbook ? '★' : '☆';
       el('starBtn').classList.toggle('active', !!msg.inWordbook);

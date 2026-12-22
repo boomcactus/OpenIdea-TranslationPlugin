@@ -5,6 +5,20 @@
       "title": "Source Language",
       "group": "Language",
       "enum": ["auto", "en", "zh-CN", "zh-TW", "ja", "ko", "fr", "de", "es", "ru", "pt", "it"],
+      "enumOptions": [
+        { "value": "auto", "label": "Auto Detect" },
+        { "value": "en", "label": "English" },
+        { "value": "zh-CN", "label": "Chinese (Simplified)" },
+        { "value": "zh-TW", "label": "Chinese (Traditional)" },
+        { "value": "ja", "label": "Japanese" },
+        { "value": "ko", "label": "Korean" },
+        { "value": "fr", "label": "French" },
+        { "value": "de", "label": "German" },
+        { "value": "es", "label": "Spanish" },
+        { "value": "ru", "label": "Russian" },
+        { "value": "pt", "label": "Portuguese" },
+        { "value": "it", "label": "Italian" }
+      ],
       "default": "auto"
     },
     "targetLang": {
@@ -12,17 +26,58 @@
       "title": "Target Language",
       "group": "Language",
       "enum": ["zh-CN", "zh-TW", "en", "ja", "ko", "fr", "de", "es", "ru", "pt", "it"],
+      "enumOptions": [
+        { "value": "zh-CN", "label": "Chinese (Simplified)" },
+        { "value": "zh-TW", "label": "Chinese (Traditional)" },
+        { "value": "en", "label": "English" },
+        { "value": "ja", "label": "Japanese" },
+        { "value": "ko", "label": "Korean" },
+        { "value": "fr", "label": "French" },
+        { "value": "de", "label": "German" },
+        { "value": "es", "label": "Spanish" },
+        { "value": "ru", "label": "Russian" },
+        { "value": "pt", "label": "Portuguese" },
+        { "value": "it", "label": "Italian" }
+      ],
       "default": "zh-CN"
     },
     "autoSwapChineseEnglish": {
       "type": "boolean",
       "title": "Auto-translate Chinese to English when target is Chinese",
+      "description": "When the source text contains CJK characters and target language is Chinese, translate to English instead.",
       "group": "Language",
       "default": true
+    },
+    "displayMode": {
+      "type": "string",
+      "title": "Translation Display Mode",
+      "description": "Controls how quick translation results appear in the editor.",
+      "group": "Display",
+      "presentation": "radio",
+      "enum": ["overlay", "inline", "dialog"],
+      "enumOptions": [
+        {
+          "value": "overlay",
+          "label": "Centered Popup",
+          "description": "Lightweight popup with single-Esc close, click-outside dismiss, and editor highlight hover."
+        },
+        {
+          "value": "inline",
+          "label": "Inline Annotation",
+          "description": "Shows → translation at line end; trigger again on the same range to open the full dialog."
+        },
+        {
+          "value": "dialog",
+          "label": "Translation Dialog",
+          "description": "Full modal dialog with history drawer, language swap, and keyboard shortcuts."
+        }
+      ],
+      "default": "overlay"
     },
     "keepFormat": {
       "type": "boolean",
       "title": "Split camelCase / snake_case identifiers before translating",
+      "description": "Breaks code identifiers into separate words so engines translate them more accurately.",
       "group": "Word Selection & Replacement",
       "default": true
     },
@@ -30,28 +85,47 @@
       "type": "string",
       "title": "Default Word Selection Mode",
       "group": "Word Selection & Replacement",
+      "presentation": "segmented",
       "enum": ["inclusive", "exclusive"],
+      "enumOptions": [
+        {
+          "value": "inclusive",
+          "label": "Inclusive",
+          "description": "Selects the full surrounding identifier or word at the caret."
+        },
+        {
+          "value": "exclusive",
+          "label": "Exclusive",
+          "description": "Selects only the narrower word segment at the caret."
+        }
+      ],
       "default": "inclusive"
     },
     "replaceCaseStyle": {
       "type": "string",
       "title": "Replace-with-Translation Naming Style",
+      "description": "Naming format applied when using Translate and Replace.",
       "group": "Word Selection & Replacement",
       "enum": ["ask", "raw", "camelCase", "PascalCase", "snake_case", "SCREAMING_SNAKE_CASE", "kebab-case"],
+      "enumOptions": [
+        { "value": "ask", "label": "Ask every time" },
+        { "value": "raw", "label": "Original translation" },
+        { "value": "camelCase", "label": "camelCase" },
+        { "value": "PascalCase", "label": "PascalCase" },
+        { "value": "snake_case", "label": "snake_case" },
+        { "value": "SCREAMING_SNAKE_CASE", "label": "SCREAMING_SNAKE_CASE" },
+        { "value": "kebab-case", "label": "kebab-case" }
+      ],
       "default": "ask"
     },
     "maxHistorySize": {
       "type": "integer",
       "title": "Max History Entries",
+      "description": "Maximum number of recent translations kept in history (1–1000).",
       "group": "Storage",
+      "minimum": 1,
+      "maximum": 1000,
       "default": 100
-    },
-    "displayMode": {
-      "type": "string",
-      "title": "Translation Display Mode",
-      "group": "Display",
-      "enum": ["overlay", "inline", "dialog"],
-      "default": "overlay"
     }
   }
 }

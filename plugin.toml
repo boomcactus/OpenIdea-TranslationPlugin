@@ -1,6 +1,6 @@
 id = "boomcactus.translation"
 name = "Translation"
-version = "0.1.8"
+version = "0.2.0"
 description = """
 Multi-engine translation plugin for OpenIDEA, compatible with IntelliJ TranslationPlugin workflows and shortcuts.
 
@@ -11,11 +11,11 @@ Multi-engine translation plugin for OpenIDEA, compatible with IntelliJ Translati
 authors = ["boomcactus"]
 homepage = "https://github.com/boomcactus/OpenIdea-TranslationPlugin"
 license = "Apache-2.0"
-change-notes = "0.1.8 — Bind overlay replace to original file/version/range, use dynamic UTC timestamp & nonce for Youdao/Baidu, fix Python docstring/UTF-16 range extraction, add events capability for live settings sync, and harden engine/dialog edge cases."
+change-notes = "0.2.0 — Switch quick translation to a centered lightweight popup dialog (single-Esc close, click-outside dismiss, keeps editor selection intact, draggable/resizable) and remove overlay anchor switching; reorganize General and Engines settings using API 1.21 controls (when, enumOptions, radio, segmented, multiline prompt, min/max bounds) with complete zh-CN translations; require OpenIDEA plugin API ^1.21."
 categories = ["tools", "ai"]
 icon = "icon.svg"
 icon-dark = "icon_dark.svg"
-engines.openidea = "^1.18"
+engines.openidea = "^1.21"
 wasm = "dist/plugin.wasm"
 activation = ["on-command:*", "on-view:wordbook-view"]
 
@@ -190,15 +190,14 @@ web = "web/settings.html"
 width = 540
 height = 460
 
-# Quick Translation Overlay (Centered compact bubble)
-[[contributes.overlays]]
+# Quick Translation Popup (Centered lightweight popup dialog)
+[[contributes.dialogs]]
 id = "quick-translation"
+title = "Translation"
 web = "web/overlay.html"
 width = 460
-height = 280
-anchor = "center"
-when = "plugin.boomcactus.translation.overlayOpen"
-interactive = true
+height = 312
+popup = true
 
 # Wordbook & History Tool Window
 [[contributes.views]]

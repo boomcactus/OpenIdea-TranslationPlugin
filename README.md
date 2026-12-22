@@ -1,6 +1,6 @@
 # OpenIDEA 翻译插件（`boomcactus.translation`）
 
-面向 [OpenIDEA](https://github.com/l0ng-ai/openidea) 的多引擎翻译插件（插件 API `^1.18`，兼容 OpenIDEA `0.1.55+`），复刻 [YiiGuxing/TranslationPlugin](https://github.com/YiiGuxing/TranslationPlugin) 的功能与默认快捷键。
+面向 [OpenIDEA](https://github.com/l0ng-ai/openidea) 的多引擎翻译插件（插件 API `^1.21`，已在 OpenIDEA `0.1.62` 验证；旧版 OpenIDEA 请继续使用 `v0.1.8`），复刻 [YiiGuxing/TranslationPlugin](https://github.com/YiiGuxing/TranslationPlugin) 的功能与默认快捷键。
 
 ## 功能特性
 
@@ -9,11 +9,11 @@
 - **翻译并替换**：在一次可撤销的编辑中替换单个或多个选区，并支持命名风格转换（`camelCase`、`PascalCase`、`snake_case`、`SCREAMING_SNAKE_CASE`、`kebab-case` 或原文）。
 - **文档与注释翻译**：提取并清理光标处的单行注释（`//`、`///`、`//!`、`#`、`--`）和块注释（`/* ... */`、`/** ... */`、`""" ... """`）。
 - **灵活的显示模式**：
-  - **居中紧凑浮层**（默认）：在工作台中央弹出紧凑的翻译气泡，同时用原生 Markdown 悬停卡片高亮源文本范围。支持切换锚点位置（`center` / `top-right` / `bottom-right`）。
+  - **居中轻量弹窗**（默认）：在工作台中央弹出轻量 `popup` 弹窗，支持单次 `Esc` 关闭、点击外部关闭、拖拽移动与缩放（记住尺寸），同时保留编辑器原有选区并高亮悬停源文本范围。
   - **行内标注（`inline`）**：在行尾渲染 `→ 译文`，并附原生悬停卡片；对同一范围再次触发可打开完整模态对话框。
   - **翻译对话框（`dialog`）**：模态对话框，内置完整快捷键、语言互换、历史抽屉、生词本开关和 TTS 发音。
 - **生词本与历史记录工具窗口**：右侧工具窗口，支持搜索过滤、TTS 发音、删除和 Markdown 导出。
-- **设置与引擎配置器**：简洁的两页原生设置（**设置 › 翻译 › 通用 / 引擎**），外加基于下拉菜单的引擎配置对话框（`⚙`），支持操作系统钥匙串密钥管理和连接测试。
+- **设置与引擎配置器**：简洁的两页原生设置（**设置 › 翻译 › 常规 / 引擎**，引擎页按当前所选引擎动态显隐配置项），外加基于下拉菜单的引擎配置对话框（`⚙`），支持操作系统钥匙串密钥管理和连接测试。
 - **状态栏小组件**：显示当前启用的引擎和目标语言，并提供快速切换菜单。
 
 ## 默认快捷键
@@ -52,7 +52,8 @@
 
 ```sh
 cargo test
+# 需使用支持插件 API 1.21 的 openidea-plugin CLI
 openidea-plugin build
-openidea-plugin pack . --out dist/boomcactus.translation-0.1.8.oiplugin
+openidea-plugin pack . --out dist/boomcactus.translation-0.2.0.oiplugin
 # 或直接链接用于本地开发：
 openidea-plugin link .

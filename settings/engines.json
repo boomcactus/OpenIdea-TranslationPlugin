@@ -3,62 +3,111 @@
     "engine": {
       "type": "string",
       "title": "Active Translation Engine",
+      "description": "Only settings for the selected engine are shown below. API keys for DeepL, Microsoft, and OpenAI are stored in the Secrets section below.",
       "group": "Engine",
       "enum": ["google", "microsoft", "deepl", "youdao", "baidu", "openai"],
+      "enumOptions": [
+        {
+          "value": "google",
+          "label": "Google Translate",
+          "description": "Free, no API key required."
+        },
+        {
+          "value": "microsoft",
+          "label": "Microsoft Translator",
+          "description": "Azure key optional; uses free Edge mode when empty."
+        },
+        {
+          "value": "deepl",
+          "label": "DeepL",
+          "description": "Requires DeepL API Key in Secrets."
+        },
+        {
+          "value": "youdao",
+          "label": "Youdao Translate",
+          "description": "Requires App ID and App Secret."
+        },
+        {
+          "value": "baidu",
+          "label": "Baidu Translate",
+          "description": "Requires App ID and Secret Key."
+        },
+        {
+          "value": "openai",
+          "label": "OpenAI / Compatible LLM",
+          "description": "Supports OpenAI, DeepSeek, Claude proxy, Gemini, Ollama, etc."
+        }
+      ],
       "default": "google"
     },
     "deeplUsePro": {
       "type": "boolean",
-      "title": "Use DeepL Pro API (api.deepl.com)",
+      "title": "Use DeepL Pro API",
+      "description": "Uses api.deepl.com when enabled; otherwise uses the free api-free.deepl.com endpoint.",
       "group": "DeepL",
+      "when": { "key": "engine", "equals": "deepl" },
       "default": false
     },
     "microsoftRegion": {
       "type": "string",
-      "title": "Microsoft Translator Region (optional)",
+      "title": "Azure Region",
+      "description": "Optional. Defaults to global; ignored when using free Edge mode without an API key.",
       "group": "Microsoft",
+      "when": { "key": "engine", "equals": "microsoft" },
       "default": "global"
     },
     "youdaoAppId": {
       "type": "string",
       "title": "Youdao App ID",
       "group": "Youdao",
+      "when": { "key": "engine", "equals": "youdao" },
       "default": ""
     },
     "youdaoAppSecret": {
       "type": "string",
-      "title": "Youdao App Secret (required for request signing)",
+      "title": "Youdao App Secret",
+      "description": "Used locally for SHA-256 request signing.",
       "group": "Youdao",
+      "when": { "key": "engine", "equals": "youdao" },
       "default": ""
     },
     "baiduAppId": {
       "type": "string",
       "title": "Baidu App ID",
       "group": "Baidu",
+      "when": { "key": "engine", "equals": "baidu" },
       "default": ""
     },
     "baiduAppSecret": {
       "type": "string",
-      "title": "Baidu App Secret (required for request signing)",
+      "title": "Baidu Secret Key",
+      "description": "Used locally for MD5 request signing.",
       "group": "Baidu",
+      "when": { "key": "engine", "equals": "baidu" },
       "default": ""
     },
     "openaiBaseUrl": {
       "type": "string",
-      "title": "OpenAI / LLM Base URL",
+      "title": "API Base URL",
+      "description": "OpenAI-compatible endpoint (e.g. https://api.openai.com/v1 or http://localhost:11434/v1).",
       "group": "OpenAI / LLM",
+      "when": { "key": "engine", "equals": "openai" },
       "default": "https://api.openai.com/v1"
     },
     "openaiModel": {
       "type": "string",
       "title": "Model Name",
       "group": "OpenAI / LLM",
+      "when": { "key": "engine", "equals": "openai" },
       "default": "gpt-4o-mini"
     },
     "openaiSystemPrompt": {
       "type": "string",
-      "title": "Custom System Prompt (optional)",
+      "title": "Custom System Prompt",
+      "description": "Optional. Leave empty to use the built-in software engineering translation prompt.",
       "group": "OpenAI / LLM",
+      "multiline": true,
+      "when": { "key": "engine", "equals": "openai" },
       "default": ""
     }
   }

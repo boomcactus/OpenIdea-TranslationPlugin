@@ -360,10 +360,11 @@ impl TranslationPlugin {
             "engine": engines::active_engine().as_str(),
         })
         .to_string();
+        self.last_inline_target = None;
         self.last_overlay_target = Some(target);
         self.last_overlay_payload = Some(msg.clone());
         let _ = host::set_context("translationActive", true);
-        host::set_context("overlayOpen", true)?;
+        host::reveal_view("quick-translation")?;
         let _ = host::post_view_message("quick-translation", &msg);
         Ok(())
     }
@@ -373,7 +374,6 @@ impl TranslationPlugin {
         if self.last_dialog_text.is_some() {
             self.prefill_seq += 1;
         }
-        let _ = host::set_context("overlayOpen", false);
         let _ = host::set_context("translationActive", false);
         self.clear_overlay_state();
         host::reveal_view("translation-dialog")?;
@@ -604,7 +604,6 @@ impl Plugin for TranslationPlugin {
                 Ok(None)
             }
             "open-settings" => {
-                let _ = host::set_context("overlayOpen", false);
                 host::reveal_view("engine-settings-dialog")?;
                 let _ = host::post_view_message(
                     "engine-settings-dialog",
@@ -613,9 +612,9 @@ impl Plugin for TranslationPlugin {
                 Ok(None)
             }
             "close-overlay" => {
-                let _ = host::set_context("overlayOpen", false);
                 host::set_context("translationActive", false)?;
                 self.clear_overlay_state();
+                let _ = host::post_view_message("quick-translation", &json!({ "op": "close" }).to_string());
                 Ok(None)
             }
             _ => Err(Error::NotFound(format!("command {id}"))),
@@ -640,7 +639,6 @@ impl Views for TranslationPlugin {
     fn handle(&mut self, view: &str, event: ViewEvent, ctx: &Invocation) -> Result<(), Error> {
         if event.closed() {
             if view == "quick-translation" {
-                let _ = host::set_context("overlayOpen", false);
                 let _ = host::set_context("translationActive", false);
                 self.clear_overlay_state();
             }
@@ -746,12 +744,11 @@ impl Views for TranslationPlugin {
                 self.open_dialog_with_text(text)?;
             }
             WebMessage::CloseOverlay => {
-                let _ = host::set_context("overlayOpen", false);
                 let _ = host::set_context("translationActive", false);
                 self.clear_overlay_state();
+                let _ = host::post_view_message("quick-translation", &json!({ "op": "close" }).to_string());
             }
             WebMessage::OpenSettings => {
-                let _ = host::set_context("overlayOpen", false);
                 host::reveal_view("engine-settings-dialog")?;
                 let _ = host::post_view_message(
                     "engine-settings-dialog",
@@ -861,6 +858,7 @@ impl Views for TranslationPlugin {
                     }],
                 )?;
                 self.last_overlay_target = None;
+                let _ = host::post_view_message(view, &json!({ "op": "close" }).to_string());
             }
         }
         Ok(())
@@ -977,19 +975,42 @@ mod tests {
         });
 
         let mut plugin = TranslationPlugin::default();
-        // Default "overlay" mode shows centered compact overlay + word highlight without line-end clutter
+        // Default "overlay" mode opens the centered popup dialog + word highlight without line-end clutter
         plugin.run_command("translate-doc", &host.invocation(), None).unwrap();
         assert!(plugin.last_overlay_payload.is_some());
-        assert_eq!(host.context_keys().get("overlayOpen"), Some(&ContextValue::Flag(true)));
+        assert!(host.revealed_views().contains(&"quick-translation".to_string()));
+        assert_eq!(host.context_keys().get("translationActive"), Some(&ContextValue::Flag(true)));
         let decos = host.styled_decorations();
         let items = decos.get(&("translation".into(), "/proj/main.rs".into())).unwrap();
         assert_eq!(items[0].after, None);
         assert!(items[0].markdown_hover.as_deref().unwrap().contains("获取用户信息"));
 
-        // Escape closes overlay and clears highlight
+        // Closing the popup via close-overlay clears highlight and asks the dialog to close
         plugin.run_command("close-overlay", &host.invocation(), None).unwrap();
-        assert_eq!(host.context_keys().get("overlayOpen"), Some(&ContextValue::Flag(false)));
+        assert_eq!(host.context_keys().get("translationActive"), Some(&ContextValue::Flag(false)));
         assert!(host.styled_decorations().is_empty());
+        assert!(
+            host.view_messages()
+                .iter()
+                .any(|(v, m)| v == "quick-translation" && m.contains(r#""op":"close""#))
+        );
+
+        // Re-opening and receiving ViewEvent::Closed clears translationActive and decorations
+        plugin.run_command("translate-doc", &host.invocation(), None).unwrap();
+        assert_eq!(host.context_keys().get("translationActive"), Some(&ContextValue::Flag(true)));
+        plugin
+            .handle(
+                "quick-translation",
+                ViewEvent::Other {
+                    kind: "closed".into(),
+                    data: String::new(),
+                },
+                &host.invocation(),
+            )
+            .unwrap();
+        assert_eq!(host.context_keys().get("translationActive"), Some(&ContextValue::Flag(false)));
+        assert!(host.styled_decorations().is_empty());
+        assert!(plugin.last_overlay_target.is_none());
 
         // Switching to "inline" mode shows line-end translation and opens dialog on second press
         host.set_setting("displayMode", "\"inline\"");
@@ -1105,6 +1126,11 @@ mod tests {
             )
             .unwrap();
         assert_eq!(host.editor_text(), "userProfile 订单信息");
+        assert!(
+            host.view_messages()
+                .iter()
+                .any(|(v, m)| v == "quick-translation" && m.contains(r#""op":"close""#))
+        );
 
         plugin
             .handle("quick-translation", ViewEvent::Message(r#"{"op":"closeOverlay"}"#.into()), &inv)
@@ -1177,6 +1203,12 @@ mod tests {
             .unwrap_err();
         assert_eq!(err, Error::Stale);
         assert_eq!(host.editor_text(), "订单信息");
+        assert!(
+            !host
+                .view_messages()
+                .iter()
+                .any(|(v, m)| v == "quick-translation" && m.contains(r#""op":"close""#))
+        );
     }
 
     #[test]
