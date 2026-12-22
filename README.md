@@ -1,59 +1,60 @@
-# OpenIDEA 翻译插件（`boomcactus.translation`）
+# OpenIDEA Translation Plugin (`boomcactus.translation`)
 
-面向 [OpenIDEA](https://github.com/l0ng-ai/openidea) 的多引擎翻译插件（插件 API `^1.21`，已在 OpenIDEA `0.1.62` 验证；旧版 OpenIDEA 请继续使用 `v0.1.8`），复刻 [YiiGuxing/TranslationPlugin](https://github.com/YiiGuxing/TranslationPlugin) 的功能与默认快捷键。
+Multi-engine translation plugin for [OpenIDEA](https://github.com/l0ng-ai/openidea) (Plugin API `^1.21`, verified on OpenIDEA `0.1.62`; older OpenIDEA versions can stay on `v0.1.8`), replicating the features and default shortcuts of [YiiGuxing/TranslationPlugin](https://github.com/YiiGuxing/TranslationPlugin).
 
-## 功能特性
+## Features
 
-- **6 个翻译引擎**：Google Translate、Microsoft Translator（Azure / 免费 Edge 模式）、DeepL（Free / Pro）、有道翻译、百度翻译，以及 OpenAI / 兼容 LLM 的服务商（GPT、DeepSeek、Claude、Gemini、Ollama 等）。
-- **智能分词**：翻译前自动拆分 `camelCase`、`PascalCase`、`snake_case`、`SCREAMING_SNAKE_CASE` 和 `kebab-case` 标识符，支持包含式 / 排除式选词模式。
-- **翻译并替换**：在一次可撤销的编辑中替换单个或多个选区，并支持命名风格转换（`camelCase`、`PascalCase`、`snake_case`、`SCREAMING_SNAKE_CASE`、`kebab-case` 或原文）。
-- **文档与注释翻译**：提取并清理光标处的单行注释（`//`、`///`、`//!`、`#`、`--`）和块注释（`/* ... */`、`/** ... */`、`""" ... """`）。
-- **灵活的显示模式**：
-  - **居中轻量弹窗**（默认）：在工作台中央弹出轻量 `popup` 弹窗，支持单次 `Esc` 关闭、点击外部关闭、拖拽移动与缩放（记住尺寸），同时保留编辑器原有选区并高亮悬停源文本范围。
-  - **行内标注（`inline`）**：在行尾渲染 `→ 译文`，并附原生悬停卡片；对同一范围再次触发可打开完整模态对话框。
-  - **翻译对话框（`dialog`）**：模态对话框，内置完整快捷键、语言互换、历史抽屉、生词本开关和 TTS 发音。
-- **生词本与历史记录工具窗口**：右侧工具窗口，支持搜索过滤、TTS 发音、删除和 Markdown 导出。
-- **设置与引擎配置器**：简洁的两页原生设置（**设置 › 翻译 › 常规 / 引擎**，引擎页按当前所选引擎动态显隐配置项），外加基于下拉菜单的引擎配置对话框（`⚙`），支持操作系统钥匙串密钥管理和连接测试。
-- **状态栏小组件**：显示当前启用的引擎和目标语言，并提供快速切换菜单。
+- **6 Translation Engines**: Google Translate, Microsoft Translator (Azure / free Edge mode), DeepL (Free / Pro), Youdao Translate, Baidu Translate, and OpenAI / LLM-compatible providers (GPT, DeepSeek, Claude, Gemini, Ollama, etc.).
+- **Smart Word Segmentation**: Automatically splits `camelCase`, `PascalCase`, `snake_case`, `SCREAMING_SNAKE_CASE`, and `kebab-case` identifiers before translating, with Inclusive / Exclusive word selection modes.
+- **Translate and Replace**: Replaces single or multiple selections in one undoable edit, with naming style conversion (`camelCase`, `PascalCase`, `snake_case`, `SCREAMING_SNAKE_CASE`, `kebab-case`, or raw).
+- **Documentation & Comment Translation**: Extracts and cleans single-line (`//`, `///`, `//!`, `#`, `--`) and block (`/* ... */`, `/** ... */`, `""" ... """`) comments at the cursor.
+- **Flexible Display Modes**:
+  - **Centered Lightweight Popup** (default): Opens a lightweight `popup` dialog in the center of the workbench with single-`Esc` close, click-outside dismissal, drag-to-move, and resize (size remembered), while keeping the editor selection intact and highlighting the source range with a native Markdown hover card.
+  - **Inline Annotation (`inline`)**: Renders `→ translation` at the end of the line with a native hover card; trigger again on the same range to open the full modal dialog.
+  - **Translation Dialog (`dialog`)**: Modal dialog with full internal keyboard shortcuts, language swap, history drawer, wordbook toggle, and TTS pronunciation.
+- **Wordbook & History Tool Window**: Right-side tool window with search filtering, TTS pronunciation, deletion, and Markdown export.
+- **Settings & Engine Configurator**: Clean two-page native settings (**Settings › Translation › General / Engines**, where the Engines page dynamically shows fields for the selected engine), plus a dropdown-based Engine Configuration dialog (`⚙`) with OS keychain secret management and connection testing.
+- **Status Bar Widget**: Displays the active engine and target language with a quick-switch menu.
 
-## 默认快捷键
+## Default Shortcuts
 
-| 操作 | Windows / Linux | macOS |
+| Action | Windows / Linux | macOS |
 | --- | --- | --- |
-| 翻译选区 / 单词（居中弹窗） | `Ctrl+Shift+Y` | `Ctrl+Cmd+U` |
-| 在编辑器中翻译并替换 | `Ctrl+Shift+X` | `Ctrl+Cmd+O` |
-| 切换翻译引擎 | `Ctrl+Shift+S` | `Ctrl+Cmd+Y` |
-| 翻译文档 / 注释 | `Ctrl+Shift+Q` | `Ctrl+Q` |
-| 关闭弹窗 / 清除高亮 | `Escape` | `Escape` |
+| Translate selection / word (centered popup) | `Ctrl+Shift+Y` | `Ctrl+Cmd+U` |
+| Translate and replace in editor | `Ctrl+Shift+X` | `Ctrl+Cmd+O` |
+| Switch translation engine | `Ctrl+Shift+S` | `Ctrl+Cmd+Y` |
+| Translate documentation / comment | `Ctrl+Shift+Q` | `Ctrl+Q` |
+| Close popup / clear highlight | `Escape` | `Escape` |
 
-## 权限与能力
+## Permissions & Capabilities
 
-本插件运行在 OpenIDEA 的 WebAssembly 沙箱中，仅申请翻译功能所需的能力：
+This plugin runs inside OpenIDEA's WebAssembly sandbox and requests only the capabilities needed for translation features:
 
-| 能力 | 类型 | 用途 |
+| Capability | Kind | Purpose |
 | --- | --- | --- |
-| `editor.read` | 必需 | 读取当前聚焦编辑器中的选中文本、光标处标识符或注释块。 |
-| `editor.write` | 必需 | 为**翻译并替换**应用可撤销的文本编辑。 |
-| `project.read` | 必需 | 通过 `decorations` 在项目文件中渲染非破坏性的行内高亮和 Markdown 悬停卡片。 |
-| `storage` | 必需 | 在本地持久化当前启用的引擎偏好、生词本条目和翻译历史。 |
-| `events` | 可选 | 监听 `settings-changed` 事件，实时同步原生设置更新。 |
-| `net:translate.googleapis.com` | 可选 | 向 Google Translate 发送翻译请求。 |
-| `net:api.cognitive.microsofttranslator.com` | 可选 | 向 Microsoft Translator（Azure API）发送翻译请求。 |
-| `net:edge.microsoft.com` | 可选 | 未设置 Azure 密钥时获取免费 Edge Translator 认证令牌。 |
-| `net:api-free.deepl.com` / `net:api.deepl.com` | 可选 | 向 DeepL Free 或 Pro API 发送翻译请求。 |
-| `net:openapi.youdao.com` | 可选 | 向有道翻译 API 发送翻译请求。 |
-| `net:fanyi-api.baidu.com` | 可选 | 向百度翻译 API 发送翻译请求。 |
-| `net:api.openai.com` | 可选 | 向 OpenAI Chat Completions API 发送翻译请求。 |
-| `net:ask` | 可选 | 连接自定义 OpenAI 兼容 LLM 端点（如 DeepSeek、Claude 代理、Gemini、Ollama）前提示用户批准。 |
-| `secrets` | 可选 | 通过操作系统钥匙串存储并注入 DeepL、Microsoft 和 OpenAI API 密钥（`{{secret:...}}`）。 |
-| `clipboard` | 可选 | 将翻译结果和生词本/历史 Markdown 导出复制到系统剪贴板。 |
+| `editor.read` | Required | Read selected text, identifiers under the caret, or comment blocks in the focused editor. |
+| `editor.write` | Required | Apply undoable text edits for **Translate and Replace**. |
+| `project.read` | Required | Render non-destructive inline highlights and Markdown hover cards in project files via `decorations`. |
+| `storage` | Required | Persist the active engine preference, wordbook entries, and translation history locally. |
+| `events` | Optional | Observe `settings-changed` events to sync native setting updates live. |
+| `net:translate.googleapis.com` | Optional | Send translation requests to Google Translate. |
+| `net:api.cognitive.microsofttranslator.com` | Optional | Send translation requests to Microsoft Translator (Azure API). |
+| `net:edge.microsoft.com` | Optional | Obtain a free Edge Translator auth token when no Azure key is configured. |
+| `net:api-free.deepl.com` / `net:api.deepl.com` | Optional | Send translation requests to the DeepL Free or Pro API. |
+| `net:openapi.youdao.com` | Optional | Send translation requests to the Youdao Translate API. |
+| `net:fanyi-api.baidu.com` | Optional | Send translation requests to the Baidu Translate API. |
+| `net:api.openai.com` | Optional | Send translation requests to the OpenAI Chat Completions API. |
+| `net:ask` | Optional | Prompt for user approval before connecting to custom OpenAI-compatible LLM endpoints (e.g., DeepSeek, Claude proxy, Gemini, Ollama). |
+| `secrets` | Optional | Store and inject DeepL, Microsoft, and OpenAI API keys via the OS keychain (`{{secret:...}}`). |
+| `clipboard` | Optional | Copy translation results and Wordbook/History Markdown exports to the system clipboard. |
 
-## 构建与安装
+## Build & Install
 
 ```sh
 cargo test
-# 需使用支持插件 API 1.21 的 openidea-plugin CLI
+# Requires an openidea-plugin CLI supporting Plugin API 1.21
 openidea-plugin build
 openidea-plugin pack . --out dist/boomcactus.translation-0.2.0.oiplugin
-# 或直接链接用于本地开发：
+# Or link directly for local development:
 openidea-plugin link .
+```
