@@ -44,9 +44,17 @@ This plugin runs inside OpenIDEA's WebAssembly sandbox and requests only the cap
 | `net:openapi.youdao.com` | Optional | Send translation requests to the Youdao Translate API. |
 | `net:fanyi-api.baidu.com` | Optional | Send translation requests to the Baidu Translate API. |
 | `net:api.openai.com` | Optional | Send translation requests to the OpenAI Chat Completions API. |
-| `net:ask` | Optional | Prompt for user approval before connecting to custom OpenAI-compatible LLM endpoints (e.g., DeepSeek, Claude proxy, Gemini, Ollama). |
+| `net:setting:openaiBaseUrl` | Optional | Connect to custom HTTPS (or loopback HTTP) OpenAI-compatible endpoints configured and approved under **Settings › Translation › Engines › API Base URL**. |
+| `net.http:setting:openaiBaseUrl` | Optional | Connect to non-loopback plain HTTP OpenAI-compatible endpoints configured and approved under **Settings › Translation › Engines › API Base URL** (prompts with an unencrypted connection warning). |
+| `net:ask` | Optional | Prompt for user approval before connecting to other undeclared HTTPS hosts (does not cover non-loopback plain HTTP). |
 | `secrets` | Optional | Store and inject DeepL, Microsoft, and OpenAI API keys via the OS keychain (`{{secret:...}}`). |
 | `clipboard` | Optional | Copy translation results and Wordbook/History Markdown exports to the system clipboard. |
+
+## Custom HTTP/HTTPS Endpoints & Upgrade Notes (0.2.1)
+
+- Starting with `0.2.1`, `openaiBaseUrl` uses OpenIDEA native Settings (**Settings › Translation › Engines › API Base URL**) as its single source of truth and is read-only inside the quick engine configuration dialog (`⚙`).
+- To use a non-loopback plain `http://` endpoint (e.g., `http://llm.example.com/v1`), first enable `net.http:setting:openaiBaseUrl` in **Settings › Plugins › Translation**, then enter and apply the URL under **Settings › Translation › Engines › API Base URL** and confirm the unencrypted HTTP connection prompt.
+- **Breaking change**: Users upgrading from `0.2.0` who previously configured a custom `API Base URL` only inside the `⚙` engine configuration dialog must re-enter it under **Settings › Translation › Engines › API Base URL**.
 
 ## Build & Install
 
@@ -54,7 +62,7 @@ This plugin runs inside OpenIDEA's WebAssembly sandbox and requests only the cap
 cargo test
 # Requires an openidea-plugin CLI supporting Plugin API 1.21
 openidea-plugin build
-openidea-plugin pack . --out dist/boomcactus.translation-0.2.0.oiplugin
+openidea-plugin pack . --out dist/boomcactus.translation-0.2.1.oiplugin
 # Or link directly for local development:
 openidea-plugin link .
 ```

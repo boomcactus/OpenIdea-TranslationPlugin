@@ -89,7 +89,7 @@
   "Baidu Secret Key": "百度翻译密钥",
   "Used locally for MD5 request signing.": "用于本地 MD5 请求签名。",
   "API Base URL": "接口地址（Base URL）",
-  "OpenAI-compatible endpoint (e.g. https://api.openai.com/v1 or http://localhost:11434/v1).": "OpenAI 兼容接口地址（如 https://api.openai.com/v1 或 http://localhost:11434/v1）。",
+  "OpenAI-compatible endpoint (e.g. https://api.openai.com/v1, http://localhost:11434/v1, or http://llm.example.com/v1). Applying a non-loopback HTTP URL here prompts for unencrypted connection approval.": "OpenAI 兼容接口地址（如 https://api.openai.com/v1、http://localhost:11434/v1 或 http://llm.example.com/v1）。在此应用非本机 HTTP 地址时会弹出未加密连接授权确认。",
   "Model Name": "模型名称",
   "Custom System Prompt": "自定义系统提示词",
   "Optional. Leave empty to use the built-in software engineering translation prompt.": "可选，留空使用内置软件工程翻译提示词。"

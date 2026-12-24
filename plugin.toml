@@ -1,6 +1,6 @@
 id = "boomcactus.translation"
 name = "Translation"
-version = "0.2.0"
+version = "0.2.1"
 description = """
 Multi-engine translation plugin for OpenIDEA, compatible with IntelliJ TranslationPlugin workflows and shortcuts.
 
@@ -11,7 +11,7 @@ Multi-engine translation plugin for OpenIDEA, compatible with IntelliJ Translati
 authors = ["boomcactus"]
 homepage = "https://github.com/boomcactus/OpenIdea-TranslationPlugin"
 license = "Apache-2.0"
-change-notes = "0.2.0 — Switch quick translation to a centered lightweight popup dialog (single-Esc close, click-outside dismiss, keeps editor selection intact, draggable/resizable) and remove overlay anchor switching; reorganize General and Engines settings using API 1.21 controls (when, enumOptions, radio, segmented, multiline prompt, min/max bounds) with complete zh-CN translations; require OpenIDEA plugin API ^1.21."
+change-notes = "0.2.1 — Declare `net:setting:openaiBaseUrl` and `net.http:setting:openaiBaseUrl` so custom OpenAI-compatible HTTP/HTTPS endpoints can be authorized in OpenIDEA Settings (resolves #1 / l0ng-ai/openidea#12166); breaking change: `openaiBaseUrl` now uses native OpenIDEA Settings as the single source of truth (read-only in the engine configuration dialog), so users who previously saved a custom URL only in the dialog must re-enter it under Settings › Translation › Engines › API Base URL; add actionable error guidance for denied `net.http:` requests; fix right-sidebar icon stroke inheritance in `icon.svg` / `icon_dark.svg`."
 categories = ["tools", "ai"]
 icon = "icon.svg"
 icon-dark = "icon_dark.svg"
@@ -31,6 +31,8 @@ optional = [
   "net:openapi.youdao.com",
   "net:fanyi-api.baidu.com",
   "net:api.openai.com",
+  "net:setting:openaiBaseUrl",
+  "net.http:setting:openaiBaseUrl",
   "net:ask",
   "secrets",
   "clipboard",

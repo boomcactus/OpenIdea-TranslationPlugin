@@ -33,6 +33,7 @@
     border-radius: 6px; padding: 6px 9px; font-size: 13px; font-family: inherit;
   }
   select:focus, input:focus, textarea:focus { outline: 1px solid var(--accent); }
+  input[readonly] { color: var(--fg-muted); cursor: default; }
   .top select { flex: 1; }
   .badge {
     font-size: 11px; padding: 2px 8px; border-radius: 999px;
@@ -200,9 +201,12 @@ function renderEnginePanel() {
   } else if (eng === 'openai') {
     p.innerHTML = `
       <div class="field">
-        <label for="openaiBaseUrl">API Base URL</label>
-        <input id="openaiBaseUrl" type="text" value="${escapeAttr(state.openaiBaseUrl)}" placeholder="https://api.openai.com/v1" />
-        <div class="hint">兼容 OpenAI、DeepSeek、Claude 中转、Gemini、Qwen、Ollama（<code>http://localhost:11434/v1</code>）等。</div>
+        <label for="openaiBaseUrl">API Base URL（只读 · 由原生设置管理）</label>
+        <input id="openaiBaseUrl" type="text" readonly value="${escapeAttr(state.openaiBaseUrl)}" placeholder="https://api.openai.com/v1" />
+        <div class="hint">
+          为绑定 OpenIDEA 的 HTTPS / 明文 HTTP 主机授权，请在 <b>设置 › 翻译 › 引擎 › API Base URL</b> 修改并应用；非本机 HTTP 地址会弹出未加密连接确认框。<br/>
+          兼容 OpenAI、DeepSeek、Claude 中转、Gemini、Qwen、Ollama（<code>http://localhost:11434/v1</code>）等。若从 0.2.0 升级且此前仅在本弹窗填过自定义地址，请到原生设置中重新填写。
+        </div>
       </div>
       <div class="field">
         <label for="openaiModel">Model Name</label>
@@ -248,7 +252,6 @@ function collectCurrentFields() {
     payload.baiduAppId = el('baiduAppId').value.trim();
     payload.baiduAppSecret = el('baiduAppSecret').value.trim();
   } else if (eng === 'openai') {
-    payload.openaiBaseUrl = el('openaiBaseUrl').value.trim() || 'https://api.openai.com/v1';
     payload.openaiModel = el('openaiModel').value.trim() || 'gpt-4o-mini';
     payload.openaiSystemPrompt = el('openaiSystemPrompt').value;
     const k = el('openaiKey').value.trim();

@@ -122,6 +122,15 @@ pub fn set_active_engine(engine: EngineKind) -> Result<(), Error> {
     host::storage::set("translation.active_engine", engine.as_str())
 }
 
+pub const DEFAULT_OPENAI_BASE_URL: &str = "https://api.openai.com/v1";
+
+pub fn openai_base_url() -> String {
+    host::setting_string("openaiBaseUrl")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| DEFAULT_OPENAI_BASE_URL.into())
+}
+
 pub fn config_string(key: &str) -> Option<String> {
     if let Ok(Some(v)) = host::storage::get(&format!("cfg.{key}")) {
         return Some(v);
@@ -162,7 +171,6 @@ pub fn sync_native_settings() {
         "youdaoAppSecret",
         "baiduAppId",
         "baiduAppSecret",
-        "openaiBaseUrl",
         "openaiModel",
         "openaiSystemPrompt",
     ] {

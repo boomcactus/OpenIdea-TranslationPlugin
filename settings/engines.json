@@ -89,7 +89,7 @@
     "openaiBaseUrl": {
       "type": "string",
       "title": "API Base URL",
-      "description": "OpenAI-compatible endpoint (e.g. https://api.openai.com/v1 or http://localhost:11434/v1).",
+      "description": "OpenAI-compatible endpoint (e.g. https://api.openai.com/v1, http://localhost:11434/v1, or http://llm.example.com/v1). Applying a non-loopback HTTP URL here prompts for unencrypted connection approval.",
       "group": "OpenAI / LLM",
       "when": { "key": "engine", "equals": "openai" },
       "default": "https://api.openai.com/v1"

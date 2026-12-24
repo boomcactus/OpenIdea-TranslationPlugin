@@ -52,7 +52,6 @@ struct EngineConfigInput {
     youdao_app_secret: Option<String>,
     baidu_app_id: Option<String>,
     baidu_app_secret: Option<String>,
-    openai_base_url: Option<String>,
     openai_model: Option<String>,
     openai_system_prompt: Option<String>,
     secret_key: Option<SecretUpdate>,
@@ -519,7 +518,7 @@ impl TranslationPlugin {
             "youdaoAppSecret": engines::config_string("youdaoAppSecret").unwrap_or_default(),
             "baiduAppId": engines::config_string("baiduAppId").unwrap_or_default(),
             "baiduAppSecret": engines::config_string("baiduAppSecret").unwrap_or_default(),
-            "openaiBaseUrl": engines::config_string("openaiBaseUrl").unwrap_or_else(|| "https://api.openai.com/v1".into()),
+            "openaiBaseUrl": engines::openai_base_url(),
             "openaiModel": engines::config_string("openaiModel").unwrap_or_else(|| "gpt-4o-mini".into()),
             "openaiSystemPrompt": engines::config_string("openaiSystemPrompt").unwrap_or_default(),
             "secrets": {
@@ -548,9 +547,6 @@ impl TranslationPlugin {
         }
         if let Some(ref v) = cfg.baidu_app_secret {
             engines::set_config_string("baiduAppSecret", v)?;
-        }
-        if let Some(ref v) = cfg.openai_base_url {
-            engines::set_config_string("openaiBaseUrl", v)?;
         }
         if let Some(ref v) = cfg.openai_model {
             engines::set_config_string("openaiModel", v)?;
@@ -1351,5 +1347,33 @@ mod tests {
         let items = host.status_items();
         let status = items.get("engine").unwrap();
         assert!(status.text.contains("DeepL") && status.text.contains("en"));
+    }
+
+    #[test]
+    fn openai_base_url_uses_native_setting_as_single_source_of_truth() {
+        let host = MockHost::install().with_capabilities(&["storage"]);
+        host.set_setting("openaiBaseUrl", "\"http://llm.example.com/v1\"");
+        engines::sync_native_settings();
+
+        assert_eq!(host::storage::get("cfg.openaiBaseUrl").unwrap(), None);
+        assert_eq!(host::storage::get("native.openaiBaseUrl").unwrap(), None);
+
+        let mut plugin = TranslationPlugin::default();
+        let inv = host.invocation();
+        plugin
+            .handle(
+                "engine-settings-dialog",
+                ViewEvent::Message(
+                    r#"{"op":"saveEngineConfig","config":{"engine":"openai","activate":true,"openaiBaseUrl":"https://ignored.example.com/v1","openaiModel":"qwen2.5"}}"#
+                        .into(),
+                ),
+                &inv,
+            )
+            .unwrap();
+
+        assert_eq!(host::storage::get("cfg.openaiBaseUrl").unwrap(), None);
+        assert_eq!(engines::config_string("openaiModel").as_deref(), Some("qwen2.5"));
+        let snapshot = TranslationPlugin::settings_snapshot();
+        assert_eq!(snapshot["openaiBaseUrl"], "http://llm.example.com/v1");
     }
 }
