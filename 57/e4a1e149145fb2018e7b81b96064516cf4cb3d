@@ -1,0 +1,19 @@
+README.md
+  s_41286270fa3697::t_d20e350ce726fa 68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "57e4a1e149145fb2018e7b81b96064516cf4cb3d",
+  "prompts": {},
+  "sessions": {
+    "s_41286270fa3697": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "0b4f6a1d-8770-410e-9e64-792bfe2e81c6",
+        "model": "gemini-4-hydrogen-xhigh"
+      },
+      "human_author": "keweizhang <keweizhang@didichuxing.com>"
+    }
+  }
+}
