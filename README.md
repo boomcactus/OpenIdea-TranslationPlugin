@@ -62,7 +62,7 @@ This plugin runs inside OpenIDEA's WebAssembly sandbox and requests only the cap
 cargo test
 # Requires an openidea-plugin CLI supporting Plugin API 1.21
 openidea-plugin build
-openidea-plugin pack . --out dist/boomcactus.translation-0.2.1.oiplugin
+openidea-plugin pack . --out dist/boomcactus.translation-0.2.2.oiplugin
 # Or link directly for local development:
 openidea-plugin link .
 ```

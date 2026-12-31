@@ -368,6 +368,13 @@ impl TranslationPlugin {
         Ok(())
     }
 
+    fn dialog_config() -> (String, String, String) {
+        let engine = engines::active_engine().as_str().to_string();
+        let source_lang = host::setting_string("sourceLang").unwrap_or_else(|| "auto".into());
+        let target_lang = host::setting_string("targetLang").unwrap_or_else(|| "zh-CN".into());
+        (engine, source_lang, target_lang)
+    }
+
     fn open_dialog_with_text(&mut self, text: Option<String>) -> Result<Option<String>, Error> {
         self.last_dialog_text = text;
         if self.last_dialog_text.is_some() {
@@ -377,9 +384,18 @@ impl TranslationPlugin {
         self.clear_overlay_state();
         host::reveal_view("translation-dialog")?;
         if let Some(ref t) = self.last_dialog_text {
+            let (engine, source_lang, target_lang) = Self::dialog_config();
             let _ = host::post_view_message(
                 "translation-dialog",
-                &json!({ "op": "prefill", "text": t, "prefillSeq": self.prefill_seq }).to_string(),
+                &json!({
+                    "op": "prefill",
+                    "text": t,
+                    "prefillSeq": self.prefill_seq,
+                    "engine": engine,
+                    "sourceLang": source_lang,
+                    "targetLang": target_lang,
+                })
+                .to_string(),
             );
         }
         Ok(None)
@@ -662,11 +678,12 @@ impl Views for TranslationPlugin {
                         &json!({ "op": "settingsState", "state": Self::settings_snapshot() }).to_string(),
                     );
                 } else if view == "translation-dialog" {
+                    let (engine, source_lang, target_lang) = Self::dialog_config();
                     let init = json!({
                         "op": "init",
-                        "engine": engines::active_engine().as_str(),
-                        "sourceLang": host::setting_string("sourceLang").unwrap_or_else(|| "auto".into()),
-                        "targetLang": host::setting_string("targetLang").unwrap_or_else(|| "zh-CN".into()),
+                        "engine": engine,
+                        "sourceLang": source_lang,
+                        "targetLang": target_lang,
                         "prefill": self.last_dialog_text,
                         "prefillSeq": self.prefill_seq,
                         "history": storage::get_history(),
@@ -1375,5 +1392,66 @@ mod tests {
         assert_eq!(engines::config_string("openaiModel").as_deref(), Some("qwen2.5"));
         let snapshot = TranslationPlugin::settings_snapshot();
         assert_eq!(snapshot["openaiBaseUrl"], "http://llm.example.com/v1");
+    }
+
+    #[test]
+    fn show_dialog_prefill_includes_active_engine_and_languages() {
+        let host = MockHost::install().with_capabilities(&["editor.read", "storage"]);
+        host.set_setting("engine", "\"openai\"");
+        host.set_setting("sourceLang", "\"en\"");
+        host.set_setting("targetLang", "\"ja\"");
+        engines::sync_native_settings();
+        host.open_editor("/proj/main.rs", "rust", "hello world", &[(0, 0, 0, 5)]);
+
+        let mut plugin = TranslationPlugin::default();
+        let inv = host.invocation();
+        plugin.run_command("show-dialog", &inv, None).unwrap();
+
+        let prefill_msg = host
+            .view_messages()
+            .into_iter()
+            .filter(|(v, _)| v == "translation-dialog")
+            .map(|(_, m)| serde_json::from_str::<serde_json::Value>(&m).unwrap())
+            .find(|v| v["op"] == "prefill")
+            .expect("prefill message");
+        assert_eq!(prefill_msg["text"], "hello");
+        assert_eq!(prefill_msg["engine"], "openai");
+        assert_eq!(prefill_msg["sourceLang"], "en");
+        assert_eq!(prefill_msg["targetLang"], "ja");
+        let seq1 = prefill_msg["prefillSeq"].as_u64().unwrap();
+        assert!(seq1 >= 1);
+
+        plugin
+            .handle("translation-dialog", ViewEvent::Message(r#"{"op":"ready"}"#.into()), &inv)
+            .unwrap();
+        let init_msg = host
+            .view_messages()
+            .into_iter()
+            .filter(|(v, _)| v == "translation-dialog")
+            .map(|(_, m)| serde_json::from_str::<serde_json::Value>(&m).unwrap())
+            .find(|v| v["op"] == "init")
+            .expect("init message");
+        assert_eq!(init_msg["engine"], "openai");
+        assert_eq!(init_msg["sourceLang"], "en");
+        assert_eq!(init_msg["targetLang"], "ja");
+        assert_eq!(init_msg["prefill"], "hello");
+        assert_eq!(init_msg["prefillSeq"].as_u64(), Some(seq1));
+
+        // Reopening after switching engine must carry the updated config and a higher prefillSeq.
+        engines::set_active_engine(EngineKind::Deepl).unwrap();
+        host.set_setting("targetLang", "\"zh-TW\"");
+        plugin.run_command("show-dialog", &inv, None).unwrap();
+        let latest_prefill = host
+            .view_messages()
+            .into_iter()
+            .filter(|(v, _)| v == "translation-dialog")
+            .map(|(_, m)| serde_json::from_str::<serde_json::Value>(&m).unwrap())
+            .filter(|v| v["op"] == "prefill")
+            .last()
+            .expect("second prefill message");
+        assert_eq!(latest_prefill["engine"], "deepl");
+        assert_eq!(latest_prefill["sourceLang"], "en");
+        assert_eq!(latest_prefill["targetLang"], "zh-TW");
+        assert!(latest_prefill["prefillSeq"].as_u64().unwrap() > seq1);
     }
 }

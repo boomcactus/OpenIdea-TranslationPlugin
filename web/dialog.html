@@ -148,6 +148,22 @@ const el = (id) => document.getElementById(id);
 let currentPayload = null;
 let historyList = [];
 let lastPrefillSeq = 0;
+let initialized = false;
+let pendingPrefill = null;
+
+function applyDialogConfig(msg) {
+  if (msg.engine) el('engine').value = msg.engine;
+  if (msg.sourceLang) el('sourceLang').value = msg.sourceLang;
+  if (msg.targetLang) el('targetLang').value = msg.targetLang;
+}
+
+function applyPrefill(text, prefillSeq) {
+  if (prefillSeq && prefillSeq <= lastPrefillSeq) return;
+  if (prefillSeq) lastPrefillSeq = prefillSeq;
+  pendingPrefill = null;
+  el('input').value = text || '';
+  if (text) triggerTranslate();
+}
 
 function applyTheme(theme) {
   if (!theme) return;
@@ -331,21 +347,25 @@ if (api) {
   api.onMessage((raw) => {
     const msg = JSON.parse(raw);
     if (msg.op === 'init') {
-      if (msg.engine) el('engine').value = msg.engine;
-      if (msg.sourceLang) el('sourceLang').value = msg.sourceLang;
-      if (msg.targetLang) el('targetLang').value = msg.targetLang;
+      applyDialogConfig(msg);
       if (Array.isArray(msg.history)) historyList = msg.history;
-      if (msg.prefill && (!msg.prefillSeq || msg.prefillSeq !== lastPrefillSeq)) {
-        lastPrefillSeq = msg.prefillSeq || lastPrefillSeq;
-        el('input').value = msg.prefill;
-        triggerTranslate();
+      initialized = true;
+      const next = msg.prefill
+        ? { text: msg.prefill, prefillSeq: msg.prefillSeq }
+        : pendingPrefill;
+      pendingPrefill = null;
+      if (next?.text) {
+        applyPrefill(next.text, next.prefillSeq);
       }
       el('input').focus();
     } else if (msg.op === 'prefill') {
-      if (msg.prefillSeq && msg.prefillSeq === lastPrefillSeq) return;
-      if (msg.prefillSeq) lastPrefillSeq = msg.prefillSeq;
-      el('input').value = msg.text || '';
-      if (msg.text) triggerTranslate();
+      if (msg.prefillSeq && msg.prefillSeq <= lastPrefillSeq) return;
+      applyDialogConfig(msg);
+      if (!initialized && !msg.engine) {
+        pendingPrefill = { text: msg.text || '', prefillSeq: msg.prefillSeq };
+        return;
+      }
+      applyPrefill(msg.text || '', msg.prefillSeq);
     } else if (msg.op === 'result') {
       if (Array.isArray(msg.history)) historyList = msg.history;
       renderResult(msg.payload);

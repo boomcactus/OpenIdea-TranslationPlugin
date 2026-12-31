@@ -1,6 +1,6 @@
 id = "boomcactus.translation"
 name = "Translation"
-version = "0.2.1"
+version = "0.2.2"
 description = """
 Multi-engine translation plugin for OpenIDEA, compatible with IntelliJ TranslationPlugin workflows and shortcuts.
 
@@ -11,7 +11,7 @@ Multi-engine translation plugin for OpenIDEA, compatible with IntelliJ Translati
 authors = ["boomcactus"]
 homepage = "https://github.com/boomcactus/OpenIdea-TranslationPlugin"
 license = "Apache-2.0"
-change-notes = "0.2.1 — Declare `net:setting:openaiBaseUrl` and `net.http:setting:openaiBaseUrl` so custom OpenAI-compatible HTTP/HTTPS endpoints can be authorized in OpenIDEA Settings (resolves #1 / l0ng-ai/openidea#12166); breaking change: `openaiBaseUrl` now uses native OpenIDEA Settings as the single source of truth (read-only in the engine configuration dialog), so users who previously saved a custom URL only in the dialog must re-enter it under Settings › Translation › Engines › API Base URL; add actionable error guidance for denied `net.http:` requests; fix right-sidebar icon stroke inheritance in `icon.svg` / `icon_dark.svg`."
+change-notes = "0.2.2 — Fix translation dialog defaulting to Google on initial auto-translate when opened via `Show Translation Dialog` (resolves #3): include `engine`, `sourceLang`, and `targetLang` in `prefill` messages, defer legacy prefill without engine until `init`, and deduplicate with `prefillSeq <= lastPrefillSeq`."
 categories = ["tools", "ai"]
 icon = "icon.svg"
 icon-dark = "icon_dark.svg"
