@@ -1,6 +1,6 @@
 id = "boomcactus.translation"
 name = "Translation"
-version = "0.2.2"
+version = "0.2.3"
 description = """
 Multi-engine translation plugin for OpenIDEA, compatible with IntelliJ TranslationPlugin workflows and shortcuts.
 
@@ -11,7 +11,7 @@ Multi-engine translation plugin for OpenIDEA, compatible with IntelliJ Translati
 authors = ["boomcactus"]
 homepage = "https://github.com/boomcactus/OpenIdea-TranslationPlugin"
 license = "Apache-2.0"
-change-notes = "0.2.2 — Fix translation dialog defaulting to Google on initial auto-translate when opened via `Show Translation Dialog` (resolves #3): include `engine`, `sourceLang`, and `targetLang` in `prefill` messages, defer legacy prefill without engine until `init`, and deduplicate with `prefillSeq <= lastPrefillSeq`."
+change-notes = "0.2.3 — Security fix: bind `openai-api-key` to the normalized `openaiBaseUrl` endpoint so changing or resetting the API Base URL (or using a legacy unbound key) omits the `Authorization` header until explicitly rebound; surface bound/mismatch/unbound status clearly in the Engine Configuration dialog. Includes all 0.2.2 fixes (#3)."
 categories = ["tools", "ai"]
 icon = "icon.svg"
 icon-dark = "icon_dark.svg"

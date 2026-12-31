@@ -31,7 +31,7 @@ pub fn translate(req: &TranslationRequest) -> Result<TranslationResult, Error> {
 
     let body = serde_json::to_vec(&payload).map_err(|e| Error::Failed(e.to_string()))?;
     let mut http_req = HttpRequest::post(&endpoint, body).header("Content-Type", "application/json");
-    if host::secret_is_set("openai-api-key") {
+    if crate::engines::openai_key_is_bound_to(&base_url) {
         http_req = http_req.header("Authorization", "Bearer {{secret:openai-api-key}}");
     }
 
@@ -159,5 +159,108 @@ mod tests {
 
         let other = enhance_openai_fetch_error(Error::Denied("net:api.openai.com".into()));
         assert_eq!(other, Error::Denied("net:api.openai.com".into()));
+    }
+
+    #[test]
+    fn normalizes_openai_base_url_for_key_binding() {
+        use crate::engines::normalize_openai_base_url;
+
+        assert_eq!(
+            normalize_openai_base_url("  HTTPS://API.OpenAI.com:443/v1///  "),
+            "https://api.openai.com/v1"
+        );
+        assert_eq!(
+            normalize_openai_base_url("http://LOCALHOST:80/v1/"),
+            "http://localhost/v1"
+        );
+        assert_eq!(
+            normalize_openai_base_url("http://[::1]:11434/v1/"),
+            "http://[::1]:11434/v1"
+        );
+        assert_eq!(
+            normalize_openai_base_url("   "),
+            crate::engines::DEFAULT_OPENAI_BASE_URL
+        );
+        assert_ne!(
+            normalize_openai_base_url("http://api.openai.com/v1"),
+            normalize_openai_base_url("https://api.openai.com/v1")
+        );
+        assert_ne!(
+            normalize_openai_base_url("https://proxy.example.com/tenant-a/v1"),
+            normalize_openai_base_url("https://proxy.example.com/tenant-b/v1")
+        );
+    }
+
+    #[test]
+    fn omits_authorization_for_mismatched_reset_and_legacy_unbound_keys() {
+        use openidea_plugin::{HttpResponse, mock::MockHost};
+        use std::sync::{Arc, Mutex};
+
+        let host = MockHost::install().with_capabilities(&[
+            "storage",
+            "secrets",
+            "net:endpoint-a.example.com",
+            "net.http:endpoint-a.example.com",
+            "net:endpoint-b.example.com",
+            "net:api.openai.com",
+        ]);
+        host.declare_secret("openai-api-key");
+
+        let seen_auth = Arc::new(Mutex::new(Vec::<Option<String>>::new()));
+        let seen_ref = Arc::clone(&seen_auth);
+        host.on_fetch(move |req| {
+            let auth = req
+                .headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("authorization"))
+                .map(|(_, v)| v.clone());
+            seen_ref.lock().unwrap().push(auth);
+            Ok(HttpResponse {
+                status: 200,
+                headers: vec![],
+                body: r#"{"choices":[{"message":{"content":"你好"}}]}"#.as_bytes().to_vec(),
+            })
+        });
+
+        let req = TranslationRequest {
+            text: "hello".into(),
+            source_lang: "en".into(),
+            target_lang: "zh-CN".into(),
+        };
+
+        // 1. Legacy unbound key on default URL must omit Authorization.
+        host.set_secret("openai-api-key", "sk-legacy");
+        translate(&req).unwrap();
+        assert_eq!(seen_auth.lock().unwrap().as_slice(), &[None]);
+
+        // 2. Binding key to endpoint A sends Authorization for equivalent normalized forms of A.
+        host.set_setting("openaiBaseUrl", "\"https://endpoint-a.example.com/v1/\"");
+        crate::engines::set_openai_secret("sk-endpoint-a").unwrap();
+        host.set_setting("openaiBaseUrl", "\"HTTPS://ENDPOINT-A.EXAMPLE.COM:443/v1\"");
+        translate(&req).unwrap();
+        assert_eq!(
+            seen_auth.lock().unwrap().last().cloned().flatten().as_deref(),
+            Some("Bearer sk-endpoint-a")
+        );
+
+        // 3. Changing only openaiBaseUrl to a keyless endpoint B must omit Authorization.
+        host.set_setting("openaiBaseUrl", "\"https://endpoint-b.example.com/v1\"");
+        translate(&req).unwrap();
+        assert_eq!(seen_auth.lock().unwrap().last().cloned().flatten(), None);
+
+        // 4. Scheme downgrade on the same host/path must omit Authorization.
+        host.set_setting("openaiBaseUrl", "\"http://endpoint-a.example.com/v1\"");
+        translate(&req).unwrap();
+        assert_eq!(seen_auth.lock().unwrap().last().cloned().flatten(), None);
+
+        // 5. Resetting openaiBaseUrl to empty (default URL) must omit Authorization.
+        host.set_setting("openaiBaseUrl", "\"\"");
+        translate(&req).unwrap();
+        assert_eq!(seen_auth.lock().unwrap().last().cloned().flatten(), None);
+
+        // 6. Empty stored binding must be treated as unbound, never defaulted to DEFAULT_OPENAI_BASE_URL.
+        host::storage::set("openai.api_key_base_url", "   ").unwrap();
+        translate(&req).unwrap();
+        assert_eq!(seen_auth.lock().unwrap().last().cloned().flatten(), None);
     }
 }

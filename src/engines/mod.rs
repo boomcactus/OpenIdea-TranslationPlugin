@@ -123,12 +123,122 @@ pub fn set_active_engine(engine: EngineKind) -> Result<(), Error> {
 }
 
 pub const DEFAULT_OPENAI_BASE_URL: &str = "https://api.openai.com/v1";
+pub const OPENAI_API_KEY_SECRET: &str = "openai-api-key";
+const OPENAI_KEY_BASE_URL_STORAGE_KEY: &str = "openai.api_key_base_url";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OpenaiKeyStatus {
+    Unset,
+    Bound(String),
+    Mismatch(String),
+    Unbound,
+}
+
+pub fn normalize_openai_base_url(raw: &str) -> String {
+    let trimmed = raw.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return DEFAULT_OPENAI_BASE_URL.into();
+    }
+
+    let Some((scheme_raw, rest)) = trimmed.split_once("://") else {
+        return trimmed.to_string();
+    };
+    let scheme = scheme_raw.to_ascii_lowercase();
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (authority, path_and_more) = rest.split_at(authority_end);
+
+    let (userinfo_prefix, host_port) = match authority.rsplit_once('@') {
+        Some((user, hp)) => (Some(user), hp),
+        None => (None, authority),
+    };
+
+    let (host_lower, port) = if host_port.starts_with('[') {
+        if let Some(close) = host_port.find(']') {
+            let host = host_port[..=close].to_ascii_lowercase();
+            let after = &host_port[close + 1..];
+            (host, after.strip_prefix(':'))
+        } else {
+            (host_port.to_ascii_lowercase(), None)
+        }
+    } else if let Some((h, p)) = host_port.rsplit_once(':') {
+        if p.chars().all(|c| c.is_ascii_digit()) {
+            (h.to_ascii_lowercase(), Some(p))
+        } else {
+            (host_port.to_ascii_lowercase(), None)
+        }
+    } else {
+        (host_port.to_ascii_lowercase(), None)
+    };
+
+    let default_port = match scheme.as_str() {
+        "https" => Some("443"),
+        "http" => Some("80"),
+        _ => None,
+    };
+    let normalized_port = match port {
+        Some("") => None,
+        Some(p) if Some(p) == default_port => None,
+        Some(p) => Some(p),
+        None => None,
+    };
+
+    let mut out = String::with_capacity(trimmed.len());
+    out.push_str(&scheme);
+    out.push_str("://");
+    if let Some(user) = userinfo_prefix {
+        out.push_str(user);
+        out.push('@');
+    }
+    out.push_str(&host_lower);
+    if let Some(p) = normalized_port {
+        out.push(':');
+        out.push_str(p);
+    }
+    out.push_str(path_and_more);
+    out
+}
 
 pub fn openai_base_url() -> String {
     host::setting_string("openaiBaseUrl")
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
+        .map(|s| normalize_openai_base_url(&s))
         .unwrap_or_else(|| DEFAULT_OPENAI_BASE_URL.into())
+}
+
+pub fn openai_key_bound_base_url() -> Option<String> {
+    host::storage::get(OPENAI_KEY_BASE_URL_STORAGE_KEY)
+        .ok()
+        .flatten()
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| normalize_openai_base_url(&s))
+}
+
+pub fn openai_key_status(base_url: &str) -> OpenaiKeyStatus {
+    if !host::secret_is_set(OPENAI_API_KEY_SECRET) {
+        return OpenaiKeyStatus::Unset;
+    }
+    let target = normalize_openai_base_url(base_url);
+    match openai_key_bound_base_url() {
+        Some(bound) if bound == target => OpenaiKeyStatus::Bound(bound),
+        Some(bound) => OpenaiKeyStatus::Mismatch(bound),
+        None => OpenaiKeyStatus::Unbound,
+    }
+}
+
+pub fn openai_key_is_bound_to(base_url: &str) -> bool {
+    matches!(openai_key_status(base_url), OpenaiKeyStatus::Bound(_))
+}
+
+pub fn clear_openai_key_binding() -> Result<(), Error> {
+    host::storage::delete(OPENAI_KEY_BASE_URL_STORAGE_KEY)
+}
+
+pub fn set_openai_secret(value: &str) -> Result<(), Error> {
+    let bound_url = openai_base_url();
+    // Fail-closed: drop any previous binding before replacing the keychain secret so a
+    // partial failure can never associate a new credential with a previous endpoint.
+    clear_openai_key_binding()?;
+    host::secret_set(OPENAI_API_KEY_SECRET, value)?;
+    host::storage::set(OPENAI_KEY_BASE_URL_STORAGE_KEY, &bound_url)
 }
 
 pub fn config_string(key: &str) -> Option<String> {

@@ -526,6 +526,14 @@ impl TranslationPlugin {
     }
 
     fn settings_snapshot() -> serde_json::Value {
+        let openai_base_url = engines::openai_base_url();
+        let (openai_key_status, openai_key_bound_base_url) =
+            match engines::openai_key_status(&openai_base_url) {
+                engines::OpenaiKeyStatus::Unset => ("unset", None),
+                engines::OpenaiKeyStatus::Bound(url) => ("bound", Some(url)),
+                engines::OpenaiKeyStatus::Mismatch(url) => ("mismatch", Some(url)),
+                engines::OpenaiKeyStatus::Unbound => ("unbound", None),
+            };
         json!({
             "activeEngine": engines::active_engine().as_str(),
             "deeplUsePro": engines::config_bool("deeplUsePro").unwrap_or(false),
@@ -534,14 +542,16 @@ impl TranslationPlugin {
             "youdaoAppSecret": engines::config_string("youdaoAppSecret").unwrap_or_default(),
             "baiduAppId": engines::config_string("baiduAppId").unwrap_or_default(),
             "baiduAppSecret": engines::config_string("baiduAppSecret").unwrap_or_default(),
-            "openaiBaseUrl": engines::openai_base_url(),
+            "openaiBaseUrl": openai_base_url,
             "openaiModel": engines::config_string("openaiModel").unwrap_or_else(|| "gpt-4o-mini".into()),
             "openaiSystemPrompt": engines::config_string("openaiSystemPrompt").unwrap_or_default(),
             "secrets": {
                 "deepl": host::secret_is_set("deepl-api-key"),
                 "microsoft": host::secret_is_set("microsoft-api-key"),
-                "openai": host::secret_is_set("openai-api-key"),
-            }
+                "openai": openai_key_status == "bound",
+            },
+            "openaiKeyStatus": openai_key_status,
+            "openaiKeyBoundBaseUrl": openai_key_bound_base_url,
         })
     }
 
@@ -571,8 +581,13 @@ impl TranslationPlugin {
             engines::set_config_string("openaiSystemPrompt", v)?;
         }
         if let Some(sec) = cfg.secret_key {
-            if !sec.value.trim().is_empty() {
-                host::secret_set(&sec.name, sec.value.trim())?;
+            let value = sec.value.trim();
+            if !value.is_empty() {
+                if sec.name == engines::OPENAI_API_KEY_SECRET {
+                    engines::set_openai_secret(value)?;
+                } else {
+                    host::secret_set(&sec.name, value)?;
+                }
             }
         }
         if cfg.activate.unwrap_or(false) {
@@ -793,6 +808,9 @@ impl Views for TranslationPlugin {
             WebMessage::ClearSecret { name } => {
                 match host::secret_delete(&name) {
                     Ok(()) => {
+                        if name == engines::OPENAI_API_KEY_SECRET {
+                            let _ = engines::clear_openai_key_binding();
+                        }
                         let _ = host::post_view_message(
                             view,
                             &json!({
@@ -1453,5 +1471,146 @@ mod tests {
         assert_eq!(latest_prefill["sourceLang"], "en");
         assert_eq!(latest_prefill["targetLang"], "zh-TW");
         assert!(latest_prefill["prefillSeq"].as_u64().unwrap() > seq1);
+    }
+
+    #[test]
+    fn test_engine_does_not_leak_openai_key_after_endpoint_change_or_reset() {
+        use std::sync::{Arc, Mutex};
+
+        let host = MockHost::install().with_capabilities(&[
+            "storage",
+            "secrets",
+            "net:endpoint-a.example.com",
+            "net:endpoint-b.example.com",
+            "net:api.openai.com",
+        ]);
+        host.declare_secret("openai-api-key");
+
+        let seen = Arc::new(Mutex::new(Vec::<(String, Option<String>)>::new()));
+        let seen_ref = Arc::clone(&seen);
+        host.on_fetch(move |req| {
+            let auth = req
+                .headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("authorization"))
+                .map(|(_, v)| v.clone());
+            seen_ref.lock().unwrap().push((req.url.clone(), auth));
+            Ok(HttpResponse {
+                status: 200,
+                headers: vec![],
+                body: r#"{"choices":[{"message":{"content":"你好"}}]}"#.as_bytes().to_vec(),
+            })
+        });
+
+        let mut plugin = TranslationPlugin::default();
+        let inv = host.invocation();
+
+        // Save key while pointing to endpoint A.
+        host.set_setting("openaiBaseUrl", "\"https://endpoint-a.example.com/v1/\"");
+        plugin
+            .handle(
+                "engine-settings-dialog",
+                ViewEvent::Message(
+                    r#"{"op":"saveEngineConfig","config":{"engine":"openai","activate":true,"secretKey":{"name":"openai-api-key","value":"sk-dummy-a"}}}"#
+                        .into(),
+                ),
+                &inv,
+            )
+            .unwrap();
+        let snap_a = TranslationPlugin::settings_snapshot();
+        assert_eq!(snap_a["secrets"]["openai"], true);
+        assert_eq!(snap_a["openaiKeyStatus"], "bound");
+        assert_eq!(snap_a["openaiKeyBoundBaseUrl"], "https://endpoint-a.example.com/v1");
+
+        // Switch only native API Base URL to keyless endpoint B and run Test Connection with empty key.
+        host.set_setting("openaiBaseUrl", "\"https://endpoint-b.example.com/v1\"");
+        let snap_b = TranslationPlugin::settings_snapshot();
+        assert_eq!(snap_b["secrets"]["openai"], false);
+        assert_eq!(snap_b["openaiKeyStatus"], "mismatch");
+        assert_eq!(snap_b["openaiKeyBoundBaseUrl"], "https://endpoint-a.example.com/v1");
+
+        plugin
+            .handle(
+                "engine-settings-dialog",
+                ViewEvent::Message(
+                    r#"{"op":"testEngine","config":{"engine":"openai","activate":false,"openaiModel":"gpt-4o-mini"}}"#
+                        .into(),
+                ),
+                &inv,
+            )
+            .unwrap();
+
+        // Reset native API Base URL to default (empty string) and run Test Connection again.
+        host.set_setting("openaiBaseUrl", "\"\"");
+        assert_eq!(TranslationPlugin::settings_snapshot()["openaiKeyStatus"], "mismatch");
+        plugin
+            .handle(
+                "engine-settings-dialog",
+                ViewEvent::Message(
+                    r#"{"op":"testEngine","config":{"engine":"openai","activate":false,"openaiModel":"gpt-4o-mini"}}"#
+                        .into(),
+                ),
+                &inv,
+            )
+            .unwrap();
+
+        let requests = seen.lock().unwrap().clone();
+        assert_eq!(
+            requests,
+            vec![
+                ("https://endpoint-b.example.com/v1/chat/completions".into(), None),
+                ("https://api.openai.com/v1/chat/completions".into(), None),
+            ]
+        );
+
+        // Explicitly rebinding a key on the default URL works, and clearing removes the binding.
+        plugin
+            .handle(
+                "engine-settings-dialog",
+                ViewEvent::Message(
+                    r#"{"op":"testEngine","config":{"engine":"openai","activate":false,"secretKey":{"name":"openai-api-key","value":"sk-default"}}}"#
+                        .into(),
+                ),
+                &inv,
+            )
+            .unwrap();
+        assert_eq!(
+            seen.lock().unwrap().last().cloned(),
+            Some((
+                "https://api.openai.com/v1/chat/completions".into(),
+                Some("Bearer sk-default".into())
+            ))
+        );
+        assert_eq!(TranslationPlugin::settings_snapshot()["openaiKeyStatus"], "bound");
+
+        plugin
+            .handle(
+                "engine-settings-dialog",
+                ViewEvent::Message(r#"{"op":"clearSecret","name":"openai-api-key"}"#.into()),
+                &inv,
+            )
+            .unwrap();
+        assert_eq!(TranslationPlugin::settings_snapshot()["openaiKeyStatus"], "unset");
+        assert_eq!(engines::openai_key_bound_base_url(), None);
+
+        // Unbound legacy key on default URL must show as unbound and omit Authorization in Test Connection.
+        host.set_secret("openai-api-key", "sk-legacy");
+        let snap_legacy = TranslationPlugin::settings_snapshot();
+        assert_eq!(snap_legacy["secrets"]["openai"], false);
+        assert_eq!(snap_legacy["openaiKeyStatus"], "unbound");
+        plugin
+            .handle(
+                "engine-settings-dialog",
+                ViewEvent::Message(
+                    r#"{"op":"testEngine","config":{"engine":"openai","activate":false,"openaiModel":"gpt-4o-mini"}}"#
+                        .into(),
+                ),
+                &inv,
+            )
+            .unwrap();
+        assert_eq!(
+            seen.lock().unwrap().last().cloned(),
+            Some(("https://api.openai.com/v1/chat/completions".into(), None))
+        );
     }
 }

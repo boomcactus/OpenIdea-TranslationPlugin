@@ -13,6 +13,7 @@
     --accent: #3574f0;
     --accent-hover: #4682fa;
     --ok: #57ab5a;
+    --warn: #d29922;
     --danger: #e06c75;
   }
   * { box-sizing: border-box; }
@@ -40,6 +41,7 @@
     border: 1px solid var(--border); color: var(--fg-muted);
   }
   .badge.active { border-color: var(--ok); color: var(--ok); }
+  .badge.warn { border-color: var(--warn); color: var(--warn); }
   .panel {
     flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
     background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px; padding: 14px;
@@ -110,6 +112,8 @@ let state = {
   openaiBaseUrl: 'https://api.openai.com/v1',
   openaiModel: 'gpt-4o-mini',
   openaiSystemPrompt: '',
+  openaiKeyStatus: 'unset',
+  openaiKeyBoundBaseUrl: null,
   secrets: { deepl: false, microsoft: false, openai: false },
 };
 
@@ -136,6 +140,39 @@ function secretRow(id, label, isSet, secretName, placeholder) {
         <input id="${id}" type="password" placeholder="${isSet ? '留空保持原有密钥，或输入新密钥覆盖' : placeholder}" />
         ${isSet ? `<button type="button" data-clear-secret="${secretName}">清除</button>` : ''}
       </div>
+    </div>
+  `;
+}
+
+function openaiSecretRow() {
+  const status = state.openaiKeyStatus || (state.secrets?.openai ? 'bound' : 'unset');
+  const hasStoredKey = status !== 'unset';
+  let badgeClass = '';
+  let badgeText = '未设置';
+  let placeholder = '输入 API Key（本地 Ollama 可留空）';
+  let hint = '';
+  if (status === 'bound') {
+    badgeClass = 'active';
+    badgeText = 'Keychain 已绑定当前地址';
+    placeholder = '留空保持当前地址密钥，或输入新密钥覆盖';
+  } else if (status === 'mismatch') {
+    badgeClass = 'warn';
+    badgeText = '仅绑定其他地址（未发送）';
+    const bound = escapeHtml(state.openaiKeyBoundBaseUrl || '');
+    hint = `<div class="hint">当前钥匙串密钥仅绑定到 <code>${bound}</code>，不会发送给当前地址；如需为当前地址鉴权，请重新输入 API Key 并保存。</div>`;
+  } else if (status === 'unbound') {
+    badgeClass = 'warn';
+    badgeText = '未绑定地址（未发送）';
+    hint = `<div class="hint">检测到未绑定 API Base URL 的旧密钥，出于安全考虑不会发送；请重新输入 API Key 并保存以绑定到当前地址。</div>`;
+  }
+  return `
+    <div class="field">
+      <label>API Key <span class="badge ${badgeClass}">${badgeText}</span></label>
+      <div class="field-row">
+        <input id="openaiKey" type="password" placeholder="${placeholder}" />
+        ${hasStoredKey ? `<button type="button" data-clear-secret="openai-api-key">清除</button>` : ''}
+      </div>
+      ${hint}
     </div>
   `;
 }
@@ -212,7 +249,7 @@ function renderEnginePanel() {
         <label for="openaiModel">Model Name</label>
         <input id="openaiModel" type="text" value="${escapeAttr(state.openaiModel)}" placeholder="gpt-4o-mini" />
       </div>
-      ${secretRow('openaiKey', 'API Key', state.secrets.openai, 'openai-api-key', '输入 API Key（本地 Ollama 可留空）')}
+      ${openaiSecretRow()}
       <div class="field">
         <label for="openaiSystemPrompt">Custom System Prompt（可选）</label>
         <textarea id="openaiSystemPrompt" rows="2" placeholder="留空使用内置专业软件工程翻译提示词">${escapeHtml(state.openaiSystemPrompt)}</textarea>
